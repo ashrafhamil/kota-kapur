@@ -1,13 +1,13 @@
 // Ipoh shophouses and town blocks, built from the real footprints: five-foot ways, shutters, parapets and signboards.
 // Everything is drawn in code. One texture sheet holds the wall, window, shutter and shopfront tiles.
 import * as THREE from 'three';
-import { patch } from './materials.js';
+import { patch, tex } from './materials.js';
 import { CURB, rng } from './city.js';
 const TILE = 256, COLS = 8, ROWS = 4;
 // tile numbers on the sheet
 export const T = { shutter: 0, arch: 1, louvre: 2, strip: 3, office: 4, flat: 5, plain: 6, vent: 7, shop: 8, roof: 16, tile: 17, conc: 18, soffit: 19, gable: 20 };
 // lime-wash colours seen on old Malaysian streets
-const LIME = [0xe9dcc0, 0xd9c08c, 0xa9c4bd, 0xe3b9a4, 0xb7c9d6, 0xf0e9da, 0xc9d3b0, 0xe6cf6f, 0xcf8f78, 0x8fb0a6, 0xd8d2c6, 0xf2e2b8];
+const LIME = [0xe8dec8, 0xdccba4, 0xb9cbc4, 0xe2c6b4, 0xc3d0d8, 0xefe9dc, 0xd0d6bd, 0xe5d49a, 0xd3a48f, 0x9fb8ae, 0xd6d0c4, 0xefe3c4, 0xe9e4da, 0xc9b9a0];
 const MODERN = [0xdedbd3, 0xc8c4ba, 0xb9c0c4, 0xe6dfcf, 0xcdbfa8, 0xa9adb0];
 const TIMBER = [0x2f5d50, 0x6b3a26, 0x3b5f7a, 0x7c2f2a, 0x4a4036, 0x86703c];
 // invented shop names, none of them a real business
@@ -45,7 +45,12 @@ function sheet() {
     box(0, 0, TILE, TILE, '#fff', 128, 1); stain(10); box(0, 0, TILE, 34, '#d8d2c4', 170, 1);
     if (n % 4 === 0) { box(18, 40, 220, 216, '#6f7577', 120); for (let j = 42; j < 256; j += 9) box(18, j, 220, 4, '#949a9b', 160); }
     else if (n % 4 === 1) for (let i = 0; i < 6; i++) { box(14 + i * 38, 40, 36, 216, '#fff', 150, 0.5); box(20 + i * 38, 50, 24, 90, '#9a9a9a', 95, 0.5); box(20 + i * 38, 152, 24, 92, '#b5b5b5', 100, 0.5); }
-    else { const q = g.createLinearGradient(0, 40, 0, 256); q.addColorStop(0, '#ffe2ab'); q.addColorStop(0.55, '#b98a50'); q.addColorStop(1, '#4a3524'); box(14, 40, 228, 216, '#000', 40, 0.25); g.fillStyle = q; g.fillRect(14, 40, 228, 216); for (let s = 0; s < 4; s++) { box(24, 78 + s * 38, 208, 4, '#5a3d24', 70, 0.25); for (let x = 26; x < 226; x += 9 + R() * 7) { const H = 12 + R() * 18; g.fillStyle = `hsl(${R() * 360},${30 + R() * 45}%,${35 + R() * 30}%)`; g.fillRect(x, 78 + s * 38 - H, 7, H); } } if (n % 4 === 3) for (let i = 0; i < 5; i++) box(14 + i * 57, 40, 5, 216, '#c8ccce', 180); box(14, 214, 90, 42, '#6d4a2e', 90); }
+    else {
+      // open to the shop behind: alpha .25 lets the shader look into a room
+      box(8, 36, 240, 220, '#6b5a45', 175, 1); box(16, 44, 224, 212, '#0c0a08', 30, 0.25);
+      if (n % 4 === 3) { for (const x of [16, 88, 164, 235]) box(x, 44, 5, 212, '#8d9294', 185); box(16, 84, 224, 5, '#8d9294', 185); box(16, 232, 72, 24, '#7d8284', 160); box(169, 232, 66, 24, '#7d8284', 160); }
+      else for (const x of [16, 28, 40, 206, 218, 230]) { box(x, 44, 10, 212, '#fff', 165, 0.5); box(x + 2, 56, 6, 80, '#8f8f8f', 95, 0.5); box(x + 2, 150, 6, 92, '#a8a8a8', 100, 0.5); }
+    }
   });
   at(T.roof, () => { box(0, 0, TILE, TILE, '#6f6a62', 128); for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(${R() < 0.5 ? '20,18,15' : '190,180,165'},.10)`; g.fillRect(R() * TILE, R() * TILE, 4 + R() * 30, 3 + R() * 20); } });
   at(T.tile, () => { box(0, 0, TILE, TILE, '#8a4430', 110); for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) { const v = R() * 34; box(i * 16 + 1, j * 16, 13, 13, `rgb(${134 + v},${62 + v * 0.6},${42 + v * 0.4})`, 185); box(i * 16, j * 16 + 13, 16, 3, '#4a2419', 60); } });
@@ -58,16 +63,22 @@ function sheet() {
   return [N(new Uint8Array(A.data.buffer), true), N(new Uint8Array(b.getImageData(0, 0, c.width, c.height).data.buffer))];
 }
 export function facadeMaterial() {
-  const [map, bump] = sheet();
+  const [map, bump] = sheet(), rooms = tex('rooms.webp', true);
+  rooms.wrapS = rooms.wrapT = THREE.ClampToEdgeWrapping;
   // uv counts tiles, aTile picks one, so a wall can repeat a tile without extra triangles
   const m = patch(new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true }), {
-    key: 'facade', uv: true, uniforms: { tF: { value: map }, tB: { value: bump } },
-    pars: `uniform sampler2D tF,tB; varying vec4 vTile; float fA; vec2 fU;
+    key: 'facade', uv: true, uniforms: { tF: { value: map }, tB: { value: bump }, tPl: { value: tex('white_plaster_02_diff.webp', true) }, tPn: { value: tex('white_plaster_02_nor.webp') }, tRooms: { value: rooms } },
+    pars: `uniform sampler2D tF,tB,tPl,tPn,tRooms; varying vec4 vTile; float fA; vec2 fU,wU; bool isShop;
+      // where the view ray meets the walls of the room behind the opening, looked up in a sheet of painted rooms
+      vec3 inside(vec2 uv,vec3 V){ vec3 n=normalize(vWN),t=normalize(cross(vec3(0.,1.,0.),n)); vec2 id=floor(vU)+floor(vWP.xz*.12); float s1=h21(id+.7),s3=h21(id*2.9+9.1);
+        vec3 d=vec3(dot(V,t),V.y,max(.02,-dot(V,n)))*vec3(.19,.29,.17); if(dFdx(vU.x)*dot(dFdx(vWP),t)+dFdy(vU.x)*dot(dFdy(vWP),t)<0.) uv.x=1.-uv.x;
+        vec3 p=vec3(uv,0.),k=(step(vec3(0.),d)-p)/(d+sign(d)*1e-5),h=p+d*min(k.x,min(k.y,k.z)); vec2 q=.5+(h.xy-.5)/(1.+h.z); if(k.x<min(k.y,k.z)) q=vec2(d.x>0.?.25+.5*h.z:.75-.5*h.z,.25+.5*h.y); q=clamp(q,.006,.994);
+        float r=s1*6.; float ix=r<1.8?0.:r<3.6?2.:r<4.3?1.:r<5.?5.:3.; vec2 c=vec2(mod(ix,4.),3.-floor(ix*.25)); return textureLod(tRooms,(c+q)*.25,clamp(log2(length(vWP-cameraPosition)*.12),0.,4.)).rgb*(.75+.5*s3); }
       vec4 fT(sampler2D s,vec2 u,vec2 o){ vec2 f=clamp(fract(u),.006,.994); vec2 c=vec2(mod(vTile.x,8.),floor(vTile.x/8.+.01)); vec2 k=vec2(1./8.,1./4.); return textureGrad(s,(c+vec2(f.x,1.-f.y)+o)*k,dFdx(u)*k,-dFdy(u)*k); }`,
-    map: `fU=vU; vec4 ft=fT(tF,fU,vec2(0.)); fA=ft.a; vec3 tim=vec3(vTile.y,vTile.z,vTile.w); float wl=smoothstep(.72,.95,fA),tm=smoothstep(.36,.46,fA)*(1.-smoothstep(.56,.70,fA)); diffuseColor.rgb=ft.rgb*mix(mix(vec3(1.),tim,tm),vColor.rgb,wl); float gm=vns(vWP.xz*.7+vWP.y*.9),g2=vns(vec2(vWP.x+vWP.z,vWP.y*.35)*1.7); diffuseColor.rgb*=.82+.26*gm; diffuseColor.rgb*=1.-.30*smoothstep(.62,.95,g2)*wl; diffuseColor.rgb*=.66+.34*smoothstep(.1,1.6,vWP.y);`,
+    map: `fU=vU; vec4 ft=fT(tF,fU,vec2(0.)); fA=ft.a; vec3 tim=vec3(vTile.y,vTile.z,vTile.w); float wl=smoothstep(.62,.85,fA),tm=smoothstep(.30,.36,fA)*(1.-wl); diffuseColor.rgb=ft.rgb*mix(mix(vec3(1.),tim,tm),vColor.rgb,wl); float gm=vns(vWP.xz*.7+vWP.y*.9),g2=vns(vec2(vWP.x+vWP.z,vWP.y*.35)*1.7); vec3 wt=normalize(cross(vec3(0.,1.,0.),vWN)+vec3(1e-4,0.,0.)); wU=vec2(dot(vWP,wt),vWP.y)*.33; if(abs(vWN.y)>.5) wU=vWP.xz*.33; vec3 pl=texture2D(tPl,wU).rgb; diffuseColor.rgb*=mix(vec3(1.),pl*1.45,wl); float stk=vns(vec2(wU.x*9.,wU.y*.7))*vns(vec2(wU.x*2.,wU.y*2.)+7.); diffuseColor.rgb*=mix(vec3(1.),vec3(.62,.58,.50),smoothstep(.22,.62,stk)*wl*.75); diffuseColor.rgb*=.86+.22*gm; isShop=vTile.x>7.5&&vTile.x<15.5&&fA>.2&&fA<.32; if(isShop) diffuseColor.rgb=vec3(.02); diffuseColor.rgb*=.66+.34*smoothstep(.1,1.6,vWP.y);`,
     rough: `float gl=1.-smoothstep(.27,.34,fA); gl*=step(.2,fA); roughnessFactor=mix(.88,.12,gl*step(vTile.x,5.5)); metalnessFactor=0.;`,
-    normal: `{ float e=1./256.; float w=smoothstep(55.,6.,length(vViewPosition)); if(w>.01){ float h0=fT(tB,fU,vec2(0.)).r,hx=fT(tB,fU+vec2(e*1.5,0.),vec2(0.)).r,hy=fT(tB,fU+vec2(0.,e*1.5),vec2(0.)).r; normal=bumpN(normal,normalize(vec3((h0-hx)*2.2*w,(h0-hy)*2.2*w,1.)),-vViewPosition,vU); } }`,
-    emis: `{ float lit=step(.45,h21(floor(vU)+floor(vWP.xz*.2))); float sh=step(7.5,vTile.x)*step(vTile.x,15.5); totalEmissiveRadiance+=ft.rgb*step(.2,fA)*(1.-smoothstep(.27,.34,fA))*(sh>.5?vec3(1.,.82,.58)*(.10+uNight*1.5):vec3(1.,.78,.5)*lit*uNight*1.1*step(vTile.x,5.5)); }`,
+    normal: `{ float e=1./256.; float w=smoothstep(55.,6.,length(vViewPosition)); if(w>.01){ vec3 pn=texture2D(tPn,wU).xyz*2.-1.; pn.xy*=.55*w*step(.8,fA); normal=bumpN(normal,pn,-vViewPosition,wU); float h0=fT(tB,fU,vec2(0.)).r,hx=fT(tB,fU+vec2(e*1.5,0.),vec2(0.)).r,hy=fT(tB,fU+vec2(0.,e*1.5),vec2(0.)).r; normal=bumpN(normal,normalize(vec3((h0-hx)*2.2*w,(h0-hy)*2.2*w,1.)),-vViewPosition,vU); } }`,
+    emis: `if(isShop) totalEmissiveRadiance+=inside(vec2((fract(vU.x)-.06)/.88,fract(vU.y)/.83),normalize(vWP-cameraPosition))*(uAmb*.34+vec3(1.,.86,.66)*uNight*1.1); else { float lit=step(.45,h21(floor(vU)+floor(vWP.xz*.2))); float sh=step(7.5,vTile.x)*step(vTile.x,15.5); totalEmissiveRadiance+=ft.rgb*step(.2,fA)*(1.-smoothstep(.27,.34,fA))*(sh>.5?vec3(1.,.82,.58)*(.10+uNight*1.5):vec3(1.,.78,.5)*lit*uNight*1.1*step(vTile.x,5.5)); }`,
   });
   const o = m.onBeforeCompile;
   m.onBeforeCompile = (s) => { o(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTile; varying vec4 vTile;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTile=aTile;'); };
@@ -115,7 +126,7 @@ export function building(b, M, S, front, solid) {
     const at = (s, y, inn = 0) => [A[0] + ux * s - nx * inn, y, A[1] + uz * s - nz * inn];
     // walls are drawn right to left so they face outwards
     const wall = (s0, s1, y0, y1, inn, tile, col, tim, rx, ry) => M.quad(at(s1, y0, inn), at(s0, y0, inn), at(s0, y1, inn), at(s1, y1, inn), N, rx, ry, tile, col, tim);
-    if (!face || b.w) { const r = Math.max(1, Math.round(L / 4.5)); wall(0, L, CURB - 0.2, top, 0, b.s === 1 && L > 6 ? upper : T.vent, base, undefined, r, Math.max(1, b.l)); if (old || b.s === 1) wall(0, L, top, top + 0.7, 0, T.plain, base, undefined, r, 0.3); continue; }
+    if (!face || b.w) { const r = Math.max(1, Math.round(L / 4.5)); wall(0, L, CURB - 0.2, top, 0, b.s === 1 && L > 6 ? upper : L > 9 && R() < 0.3 ? T.vent : T.plain, base, undefined, r, Math.max(1, b.l)); if (old || b.s === 1) wall(0, L, top, top + 0.7, 0, T.plain, base, undefined, r, 0.3); continue; }
     const deep = old && b.p.length < 40 && L > 4, inn = deep ? FIVE : 0;
     for (let k = 0; k < bays; k++) {
       const s0 = k * w, s1 = s0 + w, q = rng(b.i + i * 131 + k * 17), col = old ? lin(LIME[Math.floor(q() * LIME.length)]) : base, tim = lin(TIMBER[Math.floor(q() * TIMBER.length)]), up = old && q() < 0.35 ? [T.shutter, T.arch, T.louvre][Math.floor(q() * 3)] : upper, y1 = CURB + G0;

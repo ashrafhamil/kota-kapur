@@ -84,7 +84,7 @@ export function patch(mat, { pars = '', map, rough, normal, emis, end, uniforms 
     sh.vertexShader = WP_V(sh.vertexShader);
     let f = FR(sh.fragmentShader, pars);
     if (map) f = f.replace('#include <map_fragment>', map);
-    if (key === 'wall' || key === 'trim') f = f.replace('#include <color_fragment>', '');
+    if (key === 'wall' || key === 'trim' || key === 'facade') f = f.replace('#include <color_fragment>', '');
     if (rough) f = f.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + rough);
     if (normal) f = f.replace('#include <normal_fragment_maps>', normal);
     if (emis) f = f.replace('#include <emissivemap_fragment>', emis);
@@ -127,9 +127,9 @@ export function pavingMaterial() {
     key: 'paving',
     uniforms: { tP: { value: tex('concrete_pavers_diff.webp', true) }, tPn: { value: tex('concrete_pavers_nor.webp') } },
     pars: 'uniform sampler2D tP,tPn;',
-    map: `float m=vns(vWP.xz*.4),b=vns(vWP.xz*.07); vec3 pv=texture2D(tP,vWP.xz*.36).rgb*mix(vec3(.82,.76,.70),vec3(.86,.62,.50),smoothstep(.55,.75,b)); pv*=.80+.3*m; pv*=1.-.3*smoothstep(.80,.84,vns(vWP.xz*4.3))*step(.5,b); diffuseColor.rgb=pv*(1.-.38*uWet);`,
+    map: `float m=vns(vWP.xz*.4),b=vns(vWP.xz*.07); vec3 pv=texture2D(tP,vWP.xz*.62).rgb*mix(vec3(1.02,.95,.86),vec3(1.04,.78,.64),smoothstep(.55,.75,b)); pv*=.80+.3*m; pv*=1.-.3*smoothstep(.80,.84,vns(vWP.xz*4.3))*step(.5,b); diffuseColor.rgb=pv*(1.-.38*uWet);`,
     rough: 'roughnessFactor=mix(.92,.36,uWet);',
-    normal: `vec3 tn=texture2D(tPn,vWP.xz*.36).xyz*2.-1.; tn.xy*=.7*smoothstep(50.,6.,length(vViewPosition)); normal=bumpN(normal,tn,-vViewPosition,vWP.xz);`,
+    normal: `vec3 tn=texture2D(tPn,vWP.xz*.62).xyz*2.-1.; tn.xy*=.7*smoothstep(50.,6.,length(vViewPosition)); normal=bumpN(normal,tn,-vViewPosition,vWP.xz);`,
   });
 }
 // back lanes, yards and car parks, grass, and the land past the edge of the map
@@ -143,8 +143,8 @@ export function yardMaterial(kind) {
     ${
       grass
         ? 'vec3 c=texture2D(tI,vWP.xz*.21).rgb*mix(vec3(.52,.74,.34),vec3(.80,.88,.46),b)*(.62+.5*texture2D(tI,vWP.xz*.033).g*2.); c=mix(c,vec3(.30,.22,.14)*(.7+.5*f),smoothstep(.74,.86,vns(vWP.xz*.13+9.))*.6);'
-        : `vec3 c=texture2D(tI,vWP.xz*.16).rgb*${kind === 'lane' ? '.50' : '.66'}*(.70+.4*m); c*=1.-.3*smoothstep(.5,.75,b); ${
-            kind === 'yard' ? 'float g=smoothstep(.62,.72,vns(vWP.xz*.09+31.)+f*.12); c=mix(c,texture2D(tG,vWP.xz*.21).rgb*vec3(.55,.72,.36),g);' : ''
+        : `vec3 c=texture2D(tI,vWP.xz*.34).rgb*vec3(1.05,1.,.92)*${kind === 'lane' ? '.62' : '.80'}*(.70+.4*m); c*=1.-.3*smoothstep(.5,.75,b); ${
+            kind === 'yard' ? 'float g=smoothstep(.86,.95,vns(vWP.xz*.09+31.)+f*.12); c=mix(c,texture2D(tG,vWP.xz*.21).rgb*vec3(.55,.72,.36),g);' : ''
           }`
     }
     diffuseColor.rgb=c*(1.-.3*uWet);`,

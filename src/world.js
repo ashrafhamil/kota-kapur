@@ -408,11 +408,47 @@ export class World {
         put(r() < 0.3 ? 'palm0' : pick(), q.x, q.z, 0.85 + r() * 0.4, r() * 6.3);
       }
     }
+    // where shops stand close to the road: slim palms at the kerb and potted plants by the pillars
+    const clay = new THREE.MeshStandardMaterial({ color: 0x8e4a2f, roughness: 0.85 }), pot = new Batch(M.patch(clay, { key: 'pot', map: 'diffuseColor.rgb*=.7+.5*vns(vWP.xz*9.+vWP.y*7.);' })), pg = pot.geo(norm(new THREE.CylinderGeometry(0.27, 0.19, 0.42, 12).translate(0, 0.21, 0)));
+    this.batches.push(pot);
+    for (const e of city.edges) for (const side of [1, -1]) {
+      const w = city.walkable(e, side);
+      if (!w) continue;
+      for (let s = w[0] + 6; s < w[1] - 5; s += 13 + r() * 9) {
+        const q = e.path.at(s, side * (e.w / 2 + 0.75));
+        if (city.surface(q.x, q.z) !== 2 || this.lamps.some((l) => Math.hypot(l.x - q.x, l.z - q.z) < 3) || r() < (e.r ? 0.35 : 0.6)) continue;
+        put('palm0', q.x, q.z, 0.62 + r() * 0.2, r() * 6.3);
+      }
+    }
+    for (const f of city.fronts()) {
+      if (r() < 0.55) continue;
+      const c = Math.cos(f.yaw), n = Math.sin(f.yaw), o = r() < 0.5 ? 2.1 : -2.1, x = f.x + c * o + n * 0.35, z = f.z - n * o + c * 0.35;
+      if ([1, 3, 5].includes(city.surface(x, z))) continue;
+      const k = 0.8 + r() * 0.5;
+      pot.add(pg, null, mtx(x, CURB, z, 0, k), null, 1e9, 70);
+      for (const role in G.bush) B[role].add(G.bush[role][0], G.bush[role][1], mtx(x, CURB + 0.3 * k, z, r() * 6.3, 0.42 * k), null, 24, 70);
+    }
+    this.wires();
     const { x0, x1, z0, z1 } = city.box, hall = (x, z) => x > -330 && x < -70 && z > -370 && z < -110; // the Padang stays open
     for (let i = 0; i < 5200; i++) {
       const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), s = city.surface(x, z), near = city.nearest(x, z, 30);
       if ((s === 4 && !(hall(x, z) && r() < 0.985) && r() < 0.55) || (s === 0 && r() < 0.16 && (!near || near.d > near.e.w / 2 + 5))) if (!shut(x, z) && ![[2, 0], [-2, 0], [0, 2], [0, -2]].some(([a, b]) => [1, 3].includes(city.surface(x + a, z + b)))) put(r() < 0.12 ? 'palm1' : r() < 0.25 ? 'bush' : pick(), x, z, 0.85 + r() * 0.7, r() * 6.3, true);
     }
+  }
+  // power and phone cables sagging from lamp to lamp, now and then across to a shopfront
+  wires() {
+    const p = [], r = rng(15), L = this.lamps, sag = (a, b, n, d) => {
+      const at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * d * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+      for (let i = 0; i < n; i++) p.push(...at(i / n), ...at((i + 1) / n));
+    };
+    for (const l of L) {
+      const o = L.filter((q) => q !== l && q.x + q.z * 1e-3 > l.x + l.z * 1e-3 && Math.abs(Math.cos(q.yaw - l.yaw)) > 0.9).map((q) => [Math.hypot(q.x - l.x, q.z - l.z), q]).filter((q) => q[0] > 14 && q[0] < 46).sort((a, b) => a[0] - b[0])[0];
+      if (!o) continue;
+      for (const [h, d] of [[6.7, 0.7], [6.45, 0.95], [6.1, 0.8]]) sag([l.x, CURB + h, l.z], [o[1].x, CURB + h, o[1].z], 9, d + r() * 0.2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    this.scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x14161a, transparent: true, opacity: 0.75 })));
   }
   // ----- places people know -----
   landmarks() {

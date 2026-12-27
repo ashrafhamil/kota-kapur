@@ -228,6 +228,9 @@ class Game {
     this.composer.addPass(new RenderPass(this.scene, this.cam));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.2, 0.45, 2.9);
     this.bloom.enabled = this.q.bloom;
+    // half the usual size: the glow is soft anyway and it costs a sixth of the frame otherwise
+    const size = this.bloom.setSize.bind(this.bloom);
+    this.bloom.setSize = (w, h) => size(Math.round(w / 2), Math.round(h / 2));
     this.composer.addPass(this.bloom);
     this.final = new ShaderPass(FINAL);
     this.composer.addPass(this.final);
@@ -957,6 +960,8 @@ class Game {
     for (const v of this.traffic.list) v.view(this.cam.position, N_, this.sky.hour * 40 + performance.now() * 0.001);
     const v = p.car;
     this.head.intensity = v && v.health > 0 ? N_ * 210 : 0;
+    // an unused spotlight still costs a third of the frame, so it only exists while it shines
+    this.head.visible = this.head.intensity > 1;
     if (v) {
       const f = v.fwd;
       this.head.position.set(v.pos.x + f.x * 2, v.pos.y + 0.45, v.pos.z + f.z * 2);
@@ -1001,8 +1006,8 @@ class Game {
         this.fps = fps;
         this.fa = this.fn = 0;
         const o = this.rs;
-        if (fps < 32) this.rs = Math.max(0.5, this.rs - 0.06);
-        else if (fps > 54) this.rs = Math.min(this.q.scale, this.rs + 0.04);
+        if (fps < 29) this.rs = Math.max(0.55, this.rs - 0.05);
+        else if (fps > 44) this.rs = Math.min(this.q.scale, this.rs + 0.04);
         if (o !== this.rs) this.resize();
       }
     }
@@ -1073,6 +1078,10 @@ G.load((f, t) => {
     requestAnimationFrame(loop);
     G.settings.menu(G);
     if (QS.get('auto')) go();
+    // prepare the night-driving shaders now instead of on the first drive
+    G.head.visible = true;
+    G.renderer.compile(G.scene, G.cam);
+    G.head.visible = false;
     window.READY = true;
   })
   .catch((e) => {

@@ -37,7 +37,7 @@ await run('cop', async () => {
 await run('shoot', async () => {
   await reset(); await wait(500);
   await ev(() => { const g = G, p = g.player, h = g.people.peds.find((h) => !h.down && !h.cop); window.H = h; });
-  const r = await ev(() => { const h = H, g = G; for (let i = 0; i < 4 && !h.down; i++) { const o = h.pos.clone(); o.x += 3; o.y += 1; const d = h.pos.clone().sub(o); d.y = 0; d.normalize(); o.addScaledVector(d, 1.2); g.combat.bullet(o, d, g.combat.cur); } return { hp: h.hp, down: h.down, w: g.wanted }; });
+  const r = await ev(() => { const h = H, g = G; for (let i = 0; i < 16 && !h.down; i++) { const o = h.pos.clone(); o.x += 3 * Math.sin(i * 1.57); o.z += 3 * Math.cos(i * 1.57); o.y += 1; const d = h.pos.clone().sub(o); d.y = 0; d.normalize(); o.addScaledVector(d, 1.2); g.combat.bullet(o, d, g.combat.cur); } return { hp: h.hp, down: h.down, w: g.wanted }; });
   ok('shoot: hurts people', r.hp < 40 && r.w > 0, r);
 });
 await run('chase', async () => {
