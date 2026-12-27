@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { city, CURB, WATER, BED, rng } from './city.js';
 import * as M from './materials.js';
-import { Mesher, building, facadeMaterial, signMaterial } from './facades.js';
+import { Mesher, building, facadeMaterial, loadFacades } from './facades.js';
 const V3 = THREE.Vector3,
   _m = new THREE.Matrix4(),
   UP = new V3(0, 1, 0);
@@ -136,7 +136,7 @@ export class World {
     this.surfaces();
     this.banks();
     this.markings();
-    this.town();
+    await this.town();
     this.props(A);
     this.nature(A);
     this.landmarks();
@@ -258,29 +258,61 @@ export class World {
     g.setIndex(ix);
     this.mesh(g, M.paintMaterial());
   }
-  // ----- buildings, merged per square so whole squares can be skipped -----
-  town() {
-    const C = new Map(), key = (b) => Math.floor(b.p[0][0] / CH) + ',' + Math.floor(b.p[0][1] / CH), sm = signMaterial(), tri = { p: [], i: [] };
-    const front = (x, z) => { const q = city.nearest(x, z, 40); return q ? q.d - q.e.w / 2 : 1e9; };
+  // ----- buildings: a flat version merged per square, swapped near the player for one with real depth, then its small details -----
+  async town() {
+    await loadFacades();
+    const C = new Map(), key = (b) => Math.floor(b.p[0][0] / CH) + ',' + Math.floor(b.p[0][1] / CH), tri = { p: [], i: [] };
+    const front = (this.kerbTo = (x, z) => { const q = city.nearest(x, z, 40); return q ? q.d - q.e.w / 2 : 1e9; });
+    this.detail = [];
     for (const b of city.buildings) {
       if (b.p.every((q) => Math.hypot(q[0] - STATION.x, q[1] - STATION.z) < 75)) continue; // built separately in landmarks()
-      const k = key(b), c = C.get(k) || C.set(k, { m: new Mesher(), s: new Mesher() }).get(k), r = building(b, c.m, c.s, front, (x, z, w) => this.fixed(this.R.ColliderDesc.cuboid(w, 2, w).setTranslation(x, 2, z)));
+      const k = key(b), m = C.get(k) || C.set(k, new Mesher()).get(k), i0 = m.ix.length, r = building(b, m, null, front, (x, z, w) => this.fixed(this.R.ColliderDesc.cuboid(w, 2, w).setTranslation(x, 2, z)), true);
       b.top = r.top;
-      const n = b.p.length;
-      for (let i = 0; i < n; i++) {
-        const P = b.p[i], Q = b.p[(i + 1) % n], L = Math.hypot(Q[0] - P[0], Q[1] - P[1]), nx = (Q[1] - P[1]) / (L || 1), nz = -(Q[0] - P[0]) / (L || 1), deep = r.old && !b.w && n < 40 && L > 4 && front((P[0] + Q[0]) / 2 + nx, (P[1] + Q[1]) / 2 + nz) < 9.5 ? 2.3 : 0;
+      const xs = b.p.map((q) => q[0]), zs = b.p.map((q) => q[1]);
+      this.detail.push({ b, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), m, i0, i1: m.ix.length, o: [null, null] });
+      b.p.forEach((P, i) => {
+        const Q = b.p[(i + 1) % b.p.length], { nx, nz, deep, l, trim } = r.wall[i], ux = (Q[0] - P[0]) / (l || 1), uz = (Q[1] - P[1]) / (l || 1);
         // two bands: the recessed ground floor, then the upper floors that hang over the five-foot way
-        for (const [y0, y1, d] of deep ? [[0, CURB + 3.9, deep], [CURB + 3.9, r.top + 1, 0]] : [[0, r.top + 1, 0]]) {
-          const o = tri.p.length / 3;
-          tri.p.push(P[0] - nx * d, y0, P[1] - nz * d, Q[0] - nx * d, y0, Q[1] - nz * d, Q[0] - nx * d, y1, Q[1] - nz * d, P[0] - nx * d, y1, P[1] - nz * d);
+        for (const [y0, y1, d, s0, s1] of deep ? [[0, CURB + 3.9, 2.3, ...trim], [CURB + 3.9, r.top + 1, 0, 0, 0]] : [[0, r.top + 1, 0, 0, 0]]) {
+          const o = tri.p.length / 3, ax = P[0] - nx * d + ux * s0, az = P[1] - nz * d + uz * s0, bx = Q[0] - nx * d - ux * s1, bz = Q[1] - nz * d - uz * s1;
+          tri.p.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y1, az);
           tri.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
         }
-      }
+      });
     }
     this.fixed(this.R.ColliderDesc.trimesh(new Float32Array(tri.p), new Uint32Array(tri.i)));
-    for (const { m, s } of C.values()) {
-      this.mesh(m.geometry(), this.fm, true);
-      if (s.ix.length) this.mesh(s.geometry(), sm);
+    for (const m of C.values()) m.far = this.mesh(m.geometry(), this.fm, true).geometry.index;
+    for (const e of this.detail) e.ix = e.m.far.array.slice(e.i0, e.i1), (e.far = e.m.far), (e.m = null);
+  }
+  // shows or hides one building in the flat version of its square
+  flat(e, on) {
+    const a = e.far.array;
+    if (on) a.set(e.ix, e.i0);
+    else a.fill(0, e.i0, e.i1);
+    e.far.addUpdateRange(e.i0, e.i1 - e.i0);
+    e.far.needsUpdate = true;
+  }
+  // builds what is missing nearest the player, a little each frame, and drops what is left behind
+  details(pos) {
+    const D = [this.shellR || 100, this.detailR || 55], t = performance.now(), want = [];
+    for (const e of this.detail) {
+      const d = Math.hypot(Math.max(e.x0 - pos.x, 0, pos.x - e.x1), Math.max(e.z0 - pos.z, 0, pos.z - e.z1));
+      for (let k = 0; k < 2; k++) {
+        if (e.o[k] && d > D[k] + 20) {
+          if (e.o[k].geometry) this.scene.remove(e.o[k]), e.o[k].geometry.dispose();
+          e.o[k] = null;
+          if (!k) this.flat(e, true);
+        } else if (!e.o[k] && d < D[k]) want.push([d + k * 12, e, k]);
+      }
+    }
+    if (!want.length) return;
+    want.sort((a, b) => a[0] - b[0]);
+    for (const [d, e, k] of want) {
+      const m = new Mesher();
+      building(e.b, k ? null : m, k ? m : null, this.kerbTo);
+      e.o[k] = m.n ? this.mesh(m.geometry(), this.fm, !k || !!this.detailShadow) : {};
+      if (!k) this.flat(e, false);
+      if (performance.now() - t > (d < 25 ? 9 : 3)) break;
     }
   }
   // ----- lamp posts, and the light they throw, baked into one small texture -----
@@ -632,6 +664,7 @@ export class World {
   }
   update(dt, pos) {
     this.t += dt;
+    this.details(pos);
     if ((this.st = (this.st || 0) - dt) <= 0) {
       this.st = 0.2;
       const C = { r: [3.2, 0.16, 0.1], a: [3.2, 1.6, 0.13], g: [0.16, 3.2, 1.1] }, c = (this._c ||= new THREE.Color());
