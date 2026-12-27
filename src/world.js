@@ -118,19 +118,21 @@ const norm = (g) => {
 };
 // flat quads just above the road, for wear and decals
 const flatQuads = () => {
-  const p = [], uv = [], ix = [];
+  const p = [], uv = [], ix = [], f = [];
   return {
-    // four corners on the map; u runs from the first edge to the opposite one, v along it
-    quad(a, b, c, d, u0, u1, v0, v1) {
+    // four corners on the map; u runs from the first edge to the opposite one, v along it; f0 and f1 are the strength at either end
+    quad(a, b, c, d, u0, u1, v0, v1, f0 = 1, f1 = 1) {
       const k = p.length / 3;
       for (const q of [a, b, c, d]) p.push(q[0], 0.011, q[1]);
       uv.push(u0, v0, u0, v1, u1, v1, u1, v0);
+      f.push(f0, f1, f1, f0);
       (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0 ? ix.push(k, k + 2, k + 1, k, k + 3, k + 2) : ix.push(k, k + 1, k + 2, k, k + 2, k + 3);
     },
     geometry() {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setAttribute('fade', new THREE.Float32BufferAttribute(f, 1));
       g.setIndex(ix);
       return g;
     },
@@ -168,7 +170,7 @@ export class World {
   // ----- lamp pools, sky openness and long sun shadows for the whole map -----
   lighting() {
     const crowns = this.batches.filter((b) => b.mat.customProgramCacheKey?.() === 'leaf').flatMap((b) => b.inst.filter((e) => e.r > 1.2).map((e) => ({ x: e.c.x, z: e.c.z, y: e.c.y, r: e.r * 0.8 })));
-    this.light = new CityLight(this.lamps, crowns);
+    this.light = new CityLight(this.lamps, crowns, city.fronts().filter((_, i) => i % 3));
     M.setCityLight(this.light, city.box);
     // a soft halo round every lamp head
     const p = [], c = [];
@@ -319,10 +321,10 @@ export class World {
       for (const arc of [e.fw, e.bw]) {
         if (!arc) continue;
         for (let l = 0; l < arc.lanes; l++) {
-          const o = city.offset(arc, l), P = arc.path, w = Math.min(e.lw, 3.6) / 2, s0 = arc.t0 * 0.6, s1 = arc.len - arc.t1 * 0.6, cut = [s0, ...P.d.filter((d) => d > s0 + 0.3 && d < s1 - 0.3), s1];
+          const o = city.offset(arc, l), P = arc.path, w = Math.min(e.lw, 3.6) / 2, s0 = arc.t0 * 0.6, s1 = arc.len - arc.t1 * 0.6, soft = Math.min(8, (s1 - s0) / 2), cut = [s0, s0 + soft, ...P.d.filter((d) => d > s0 + 0.3 && d < s1 - 0.3), s1 - soft, s1].sort((a, b) => a - b), k = (s) => Math.min(1, Math.max(0, Math.min(s - s0, s1 - s) / soft));
           for (let i = 1; i < cut.length; i++) {
             const at = (s, k) => { const q = P.at(s, k); return [q.x, q.z]; }, a = cut[i - 1] + 0.01, b = cut[i] - 0.01;
-            if (b > a) W.quad(at(a, o + w), at(b, o + w), at(b, o - w), at(a, o - w), 0.004, 0.496, a / 13 + e.i * 0.37, b / 13 + e.i * 0.37);
+            if (b > a) W.quad(at(a, o + w), at(b, o + w), at(b, o - w), at(a, o - w), 0.004, 0.496, a / 13 + e.i * 0.37, b / 13 + e.i * 0.37, k(a), k(b));
           }
           // oil collects where cars wait
           if (arc.sig) for (let k = 0; k < 4; k++) { const q = P.at(s1 - 5 - k * 6 - r() * 2, o + (r() - 0.5) * 0.7); put(4 + Math.floor(r() * 3), q.x, q.z, q.fx, q.fz, 1.3 + r(), 1.6 + r() * 1.6); }

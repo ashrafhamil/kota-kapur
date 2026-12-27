@@ -5,9 +5,9 @@ const out = 'public/assets/tex/', [clouds, storm, diff, nor] = process.argv.slic
 const hdr = (f) => { const b = fs.readFileSync(f); return new HDRLoader().setDataType(FloatType).parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
 const pct = (a, p) => { const s = Float32Array.from(a).sort(); return s[Math.floor(p * (s.length - 1))]; };
 
-// ----- clouds: red = how much cloud, green = how bright it is, blue = heavy overcast. Upper half of the sky only. -----
+// ----- clouds: red = how much cloud, green = how bright it is; the overcast has its own small sheet. Upper half of the sky only. -----
 if (clouds) {
-  const A = hdr(clouds), B = hdr(storm), W = A.width, H = A.height >> 1, px = new Uint8Array(W * H * 3);
+  const A = hdr(clouds), B = hdr(storm), W = A.width, H = A.height >> 1, px = new Uint8Array(W * H * 3), st = new Uint8Array(W * H);
   let sun = [0, 0, 0]; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = (j * W + i) * 4, l = A.data[k] + A.data[k + 1]; if (l > sun[0]) sun = [l, i, j]; }
   const S = [((sun[1] + 0.5) / W) * 2 * Math.PI, (1 - (sun[2] + 0.5) / A.height * 2) * Math.PI / 2]; console.log('sun u', (sun[1] + 0.5) / W, 'elevation', S[1] * 57.3);
   const L = (d, k) => d[k] * 0.3 + d[k + 1] * 0.5 + d[k + 2] * 0.2;
@@ -21,9 +21,10 @@ if (clouds) {
     for (let i = 0; i < W; i++) {
       const k = (j * W + i) * 4, az = ((i + 0.5) / W) * 2 * Math.PI, mu = Math.sin(el) * Math.sin(S[1]) + Math.cos(el) * Math.cos(S[1]) * Math.cos(az - S[0]), r = A.data[k] / (A.data[k + 2] + 1e-5), glow = Math.exp(-(1 - mu) * 22) * 0.55 + Math.exp(-(1 - mu) * 3) * 0.12;
       const a = ss(blue + (white - blue) * (0.14 + glow), blue + (white - blue) * (0.66 + glow * 0.5), r), l = L(A.data, k), o = (j * W + i) * 3;
-      px[o] = a * 255; px[o + 1] = clamp(Math.sqrt(clamp(l / (top * (1 + glow * 3)), 0, 1.4) / 1.4)) * 255; px[o + 2] = clamp(0.5 * Math.sqrt(L(B.data, k) / mid)) * 255;
+      px[o] = a * 255; px[o + 1] = clamp(Math.sqrt(clamp(l / (top * (1 + glow * 3)), 0, 1.4) / 1.4)) * 255; px[o + 2] = px[o + 1]; st[j * W + i] = clamp(0.5 * Math.sqrt(L(B.data, k) / mid)) * 255;
     }
   }
+  await sharp(st, { raw: { width: W, height: H, channels: 1 } }).resize(W / 4, H / 4).blur(0.8).webp({ quality: 84, effort: 6 }).toFile(out + 'storm.webp');
   await sharp(px, { raw: { width: W, height: H, channels: 3 } }).webp({ quality: 82, smartSubsample: true, effort: 6 }).toFile(out + 'clouds.webp');
 }
 // ----- asphalt: brightness around .5 without the photo's own large shading, so it can tint any road -----

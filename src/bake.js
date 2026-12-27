@@ -16,8 +16,8 @@ const blur = (a, W, H, r) => {
   return a;
 };
 export class CityLight {
-  // lamps: { x, z, yaw, led }; trees: { x, z, r, y } crowns
-  constructor(lamps, trees) {
+  // lamps: { x, z, yaw, led }; trees: { x, z, r, y } crowns; shops: { x, z, yaw } lit fronts
+  constructor(lamps, trees, shops) {
     const { x0, z0, x1, z1 } = city.box, W = (this.W = x1 - x0), H = (this.H = z1 - z0), tall = new Uint8Array(W * H);
     for (const b of city.buildings) {
       const h = b.top || CURB + 3.9 + (b.l - 1) * 3.7;
@@ -33,16 +33,17 @@ export class CityLight {
       d[i * 4 + 1] = 255 * (1 - 0.92 * Math.min(1, near[i] * 1.05)) * (1 - 0.42 * wide[i]) * (1 - 0.38 * leaf[i]);
       d[i * 4 + 3] = 255;
     }
-    for (const l of lamps) {
-      const lx = l.x + Math.sin(l.yaw) * 1.8 - x0, lz = l.z + Math.cos(l.yaw) * 1.8 - z0;
-      for (let j = Math.max(0, Math.floor(lz - 24)); j < Math.min(H, lz + 24); j++) for (let i = Math.max(0, Math.floor(lx - 24)); i < Math.min(W, lx + 24); i++) {
-        const r2 = (i + 0.5 - lx) ** 2 + (j + 0.5 - lz) ** 2, v = 190 / (1 + r2 * 0.028) - 9, o = (j * W + i) * 4;
+    const glow = (l, out, R, peak, k, cut, white) => {
+      const lx = l.x + Math.sin(l.yaw) * out - x0, lz = l.z + Math.cos(l.yaw) * out - z0;
+      for (let j = Math.max(0, Math.floor(lz - R)); j < Math.min(H, lz + R); j++) for (let i = Math.max(0, Math.floor(lx - R)); i < Math.min(W, lx + R); i++) {
+        const r2 = (i + 0.5 - lx) ** 2 + (j + 0.5 - lz) ** 2, v = peak / (1 + r2 * k) - cut, o = (j * W + i) * 4;
         if (v <= 0) continue;
-        if (l.led) d[o + 2] = Math.min(255, d[o + 2] + (255 * v) / (d[o] + v));
-        else d[o + 2] *= d[o] / (d[o] + v);
+        d[o + 2] = (d[o + 2] * d[o] + 255 * white * v) / (d[o] + v);
         d[o] = Math.min(255, d[o] + v);
       }
-    }
+    };
+    for (const l of lamps) glow(l, 1.8, 24, 200, 0.03, 9, l.led ? 1 : 0);
+    for (const s of shops) glow(s, 0.6, 7, 120, 0.16, 13, 0.4);
     const t = (this.map = new THREE.DataTexture(d, W, H, THREE.RGBAFormat));
     t.magFilter = t.minFilter = THREE.LinearFilter;
     t.needsUpdate = true;
@@ -70,6 +71,13 @@ export class CityLight {
   }
   disc(x, z, r, f, W = this.W, H = this.H) {
     for (let j = Math.max(0, Math.floor(z - r)); j <= Math.min(H - 1, z + r); j++) for (let i = Math.max(0, Math.floor(x - r)); i <= Math.min(W - 1, x + r); i++) if ((i + 0.5 - x) ** 2 + (j + 0.5 - z) ** 2 < r * r) f(j * W + i);
+  }
+  // share of the ground around a point that lies in shadow, 0..1
+  shade(x, z) {
+    const { x0, z0 } = city.box, d = this.sun.image.data;
+    let n = 0;
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) n += d[Math.floor((z - z0) / CELL + j * 4) * this.w + Math.floor((x - x0) / CELL + i * 4)] > 4 ? 1 : 0;
+    return n / 25;
   }
   // k points at the sun. Each line of the grid takes the shadow height of the line before it, less the drop of the ray. A few lines per frame.
   step(k, all) {

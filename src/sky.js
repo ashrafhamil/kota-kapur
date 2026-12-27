@@ -8,10 +8,10 @@ const DAY = [
   [-0.3, [0.0024, 0.0046, 0.012], [0.014, 0.0155, 0.024], [0, 0, 0], [1, 0.3, 0.1, 0]],
   [-0.12, [0.007, 0.0125, 0.036], [0.052, 0.04, 0.056], [0.13, 0.05, 0.03], [1, 0.3, 0.1, 0]],
   [-0.03, [0.028, 0.048, 0.125], [0.22, 0.155, 0.15], [0.95, 0.34, 0.1], [1, 0.36, 0.12, 0]],
-  [0.05, [0.05, 0.095, 0.235], [0.42, 0.33, 0.28], [1.5, 0.66, 0.22], [1, 0.52, 0.22, 2.4]],
-  [0.2, [0.07, 0.16, 0.39], [0.47, 0.49, 0.5], [1.0, 0.68, 0.38], [1, 0.76, 0.5, 4.8]],
-  [0.5, [0.075, 0.185, 0.46], [0.44, 0.55, 0.66], [0.62, 0.54, 0.42], [1, 0.91, 0.77, 6.2]],
-  [1, [0.065, 0.17, 0.44], [0.46, 0.58, 0.7], [0.5, 0.47, 0.41], [1, 0.95, 0.86, 6.8]],
+  [0.05, [0.055, 0.11, 0.25], [0.44, 0.35, 0.29], [1.5, 0.66, 0.22], [1, 0.52, 0.22, 2.4]],
+  [0.2, [0.082, 0.19, 0.4], [0.5, 0.53, 0.54], [1.0, 0.68, 0.38], [1, 0.76, 0.5, 4.8]],
+  [0.5, [0.095, 0.235, 0.48], [0.5, 0.61, 0.7], [0.62, 0.54, 0.42], [1, 0.91, 0.77, 6.2]],
+  [1, [0.09, 0.225, 0.47], [0.52, 0.63, 0.73], [0.5, 0.47, 0.41], [1, 0.95, 0.86, 6.8]],
 ];
 const mood = (y, o) => {
   let i = 1;
@@ -31,9 +31,12 @@ export class SkySystem {
     const ct = tex('clouds.webp');
     ct.wrapT = THREE.ClampToEdgeWrapping;
     ct.anisotropy = 1;
+    const st = tex('storm.webp');
+    st.wrapT = THREE.ClampToEdgeWrapping;
     this.look = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0, 0]];
     const u = (this.u = {
       tC: { value: ct },
+      tO: { value: st },
       Z: { value: new THREE.Vector3() },
       H: { value: new THREE.Vector3() },
       G: { value: new THREE.Vector3() },
@@ -51,12 +54,12 @@ export class SkySystem {
         side: THREE.BackSide,
         depthWrite: false,
         vertexShader: 'varying vec3 d; void main(){ d=mat3(modelMatrix)*position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=gl_Position.w; }',
-        fragmentShader: `uniform sampler2D tC; uniform vec3 Z,H,G,S,lit,shade; uniform float rain,turn,disc; varying vec3 d; ${HAZE_GLSL}
+        fragmentShader: `uniform sampler2D tC,tO; uniform vec3 Z,H,G,S,lit,shade; uniform float rain,turn,disc; varying vec3 d; ${HAZE_GLSL}
         void main(){ vec3 v=normalize(d); float y=max(v.y,0.),mu=dot(v,S),m=max(mu,0.),low=exp(-y*13.),mid=exp(-y*3.4); vec3 hz=hazeCol(H,G,mu),c=mix(Z,hz*.86,mid*.62+low*.38);
           c+=G*(.10*pow(m,9.)+.55*pow(m,90.)+2.2*pow(m,1400.))*(1.-rain);
           float a=atan(v.z,v.x),uu=a*.1591549+turn; vec2 q=vec2(uu,asin(y)*.6366198); vec2 gx=dFdx(q),gy=dFdy(q); gx.x-=floor(gx.x+.5); gy.x-=floor(gy.x+.5); vec3 t=textureGrad(tC,q,gx,gy).rgb;
           float b=t.g*t.g*1.4,k=t.r*smoothstep(.0,.07,y),edge=1.+1.6*pow(m,12.); vec3 cl=mix(shade,lit*edge,smoothstep(.10,.92,b)); cl=mix(cl,hz,.75*exp(-y*7.)); c=mix(c,cl,k*.96*(1.-rain));
-          float o=t.b*t.b*4.; c=mix(c,mix(Z,H,.5+.5*mid)*mix(.42,1.25,smoothstep(.55,1.5,o)),rain*(1.-low*.8));
+          if(rain>.01){ float o=textureGrad(tO,q,gx,gy).r; o*=o*4.; c=mix(c,mix(Z,H,.5+.5*mid)*mix(.42,1.25,smoothstep(.55,1.5,o)),rain*(1.-low*.8)); }
           c+=disc*lit*60.*smoothstep(.99990,.99996,mu)*(1.-k)*(1.-rain);
           c*=1.+(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)*.03; gl_FragColor=vec4(v.y<0.?hz:c,1.); }`,
       }),
@@ -216,7 +219,7 @@ export class SkySystem {
     const fog = this.scene.fog;
     fog.color.setRGB(H[0], H[1], H[2]);
     // clear afternoons see the hills; early mornings are misty and rain closes in
-    fog.density = lerp(0.00042 + 0.0009 * ss(h, 5, 6.5) * (1 - ss(h, 7.5, 9.5)), 0.0024, rain) * (1 + night * 0.5);
+    fog.density = lerp(0.00055 + 0.0009 * ss(h, 5, 6.5) * (1 - ss(h, 7.5, 9.5)), 0.0024, rain) * (1 + night * 0.5);
     U.amb.value
       .setRGB(1, 1, 1)
       .lerp((this._c ||= new C()).setRGB(1, 0.8, 0.62), gold * 0.5)

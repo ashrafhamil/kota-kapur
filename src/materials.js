@@ -66,7 +66,7 @@ export function setCityLight(L, b) {
 const LAMP = `
 uniform sampler2D uLM,uSM; uniform vec4 uLB;
 vec4 cityMap(vec2 p){ vec2 u=(p-uLB.xy)/uLB.zw; return u.x<0.||u.y<0.||u.x>1.||u.y>1.?vec4(0.,1.,0.,1.):textureLod(uLM,u,0.); }
-vec3 lampCol(float w){ return mix(vec3(1.,.60,.27),vec3(.86,.94,1.),w); }
+vec3 lampCol(float w){ return mix(vec3(1.,.66,.34),vec3(.86,.94,1.),w); }
 // past the edge of the shadow map, shadows come from the baked grid of shadow heights
 float farShadow(vec4 c,vec3 wp,vec3 n){ vec2 q=abs(c.xy/c.w-.5)*2.; float m=max(q.x,q.y); if(m<.84) return 1.; vec2 u=(wp.xz+n.xz*2.5-uLB.xy)/uLB.zw; if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) return 1.; return mix(1.,clamp(wp.y-textureLod(uSM,u,0.).r*85.+1.3,0.,1.),smoothstep(.84,.97,m)); }
 // where rain gathers; the reflection pass asks the alpha channel, so this lives only here
@@ -118,7 +118,7 @@ export function patch(mat, { pars = '', map, rough, normal, emis, end, mirror, u
       '#include <lights_fragment_end>',
       `#include <lights_fragment_end>
       { vec3 wnL=normalize((vec4(normal,0.)*viewMatrix).xyz); vec4 cm=cityMap(vWP.xz+vWN.xz*1.1); float sky=mix(1.,cm.g,exp(-.20*max(vWP.y-.3,0.))); reflectedLight.indirectDiffuse*=sky; reflectedLight.indirectSpecular*=mix(1.,sky,.8);
-        if(uNight>.01){ float e=cm.r; e=e*e*1.9+e*.12; e*=smoothstep(10.5,5.5,vWP.y)*(.42+.58*max(0.,wnL.y)); reflectedLight.directDiffuse+=diffuseColor.rgb*(1.-metalnessFactor)*lampCol(cm.b)*e*uNight*3.2;
+        if(uNight>.01){ float e=cm.r; e=e*e*e*1.7+e*.16; e*=smoothstep(10.5,5.5,vWP.y)*(.42+.58*max(0.,wnL.y)); reflectedLight.directDiffuse+=diffuseColor.rgb*(1.-metalnessFactor)*lampCol(cm.b)*e*uNight*2.7;
           // the lamps themselves, mirrored: follow the reflected ray up to lamp height and see how close it comes to one
           vec3 rv=reflect(normalize(vWP-cameraPosition),wnL); float gl=1.-roughnessFactor; if(rv.y>.04&&gl>.2&&vWP.y<6.){ vec4 b=cityMap(vWP.xz+rv.xz/rv.y*(6.9-vWP.y)); float q=b.r*b.r; q*=q; reflectedLight.directSpecular+=lampCol(b.b)*q*(.05+.95*pow(1.-rv.y,5.))*gl*gl*uNight*7.; } } }`,
     );
@@ -160,8 +160,8 @@ export function wearMaterial(name, tile) {
   if (!tile) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return new THREE.ShaderMaterial({
     uniforms: { t: { value: t } },
-    vertexShader: 'varying vec3 v; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); v=vec3(uv,-p.z); gl_Position=projectionMatrix*p; }',
-    fragmentShader: 'uniform sampler2D t; varying vec3 v; void main(){ gl_FragColor=vec4(vec3(mix(texture2D(t,v.xy).r*.99609,.5,smoothstep(70.,150.,v.z))),1.); }',
+    vertexShader: 'attribute float fade; varying vec3 v; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); v=vec3(uv,fade*(1.-smoothstep(70.,150.,-p.z))); gl_Position=projectionMatrix*p; }',
+    fragmentShader: 'uniform sampler2D t; varying vec3 v; void main(){ gl_FragColor=vec4(vec3(mix(.5,texture2D(t,v.xy).r*.99609,v.z)),1.); }',
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
     blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
   });
@@ -189,7 +189,7 @@ export function pavingMaterial() {
 // back lanes, yards and car parks, grass, and the land past the edge of the map
 export function yardMaterial(kind) {
   const grass = kind === 'green' || kind === 'far',
-    lawn = `vec3 gt=texture2D(tG,vWP.xz*.21).rgb; float gl=dot(gt,vec3(.3,.6,.1)),gb=texture2D(tG,mat2(.8,.6,-.6,.8)*vWP.xz*.037).g; vec3 lawn=mix(vec3(.10,.17,.035),vec3(.24,.26,.075),smoothstep(.3,.75,b*.6+m*.4))*(.25+4.2*gl)*(.55+3.*gb); lawn=mix(lawn,gt,.22);`;
+    lawn = `vec3 gt=texture2D(tG,vWP.xz*.21).rgb; float gl=dot(gt,vec3(.3,.6,.1)),gb=texture2D(tG,mat2(.8,.6,-.6,.8)*vWP.xz*.037).g; vec3 lawn=mix(vec3(.072,.125,.030),vec3(.165,.185,.062),smoothstep(.3,.75,b*.6+m*.4))*(.25+4.2*gl)*(.55+3.*gb); lawn=mix(lawn,gt,.22);`;
   return patch(new THREE.MeshStandardMaterial({ roughness: 0.95 }), {
     key: 'yard' + kind,
     uniforms: { ...(grass ? {} : { tI: kind === 'lane' ? grain().tA : { value: tex('concrete_pavement_diff.webp', true) } }), tG: { value: tex('leafy_grass_diff.webp', true) } },
