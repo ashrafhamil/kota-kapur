@@ -5,7 +5,8 @@ import { CURB } from './city.js';
 import { shops } from './spots.js';
 import { SKINS } from './people.js';
 import { WEAPONS } from './combat.js';
-import { COUNT } from './story.js';
+import { cleanTale } from './story.js';
+import { cleanTown } from './town.js';
 const near = (a, b, r) => Math.hypot(a.x - b.x, a.z - b.z) < r,
   money = (n) => 'RM' + Math.round(n).toLocaleString('en-US'),
   KEY = 'kk_save',
@@ -65,12 +66,13 @@ export class Shop {
     for (const w of WEAPONS) if (w.price && d.guns && d.guns[w.id] !== undefined) guns[w.id] = int(d.guns[w.id], 0, 9999);
     const o = {
       guns,
-      story: int(d.story, 0, COUNT),
+      tale: cleanTale(d.tale),
+      town: cleanTown(d.town),
       looks: [SKINS[0], ...(Array.isArray(d.looks) ? d.looks : []).filter((l) => SKINS.includes(l) && l !== SKINS[0])],
       skin: SKINS.includes(d.skin) ? d.skin : SKINS[0],
       cars: (Array.isArray(d.cars) ? d.cars : [])
         .filter((c) => c && TYPES.includes(c.type))
-        .slice(0, SLOTS)
+        .slice(0, SLOTS + 2)
         .map((c) => ({
           type: c.type,
           paint: int(c.paint, 0, 0xffffff),
@@ -80,9 +82,14 @@ export class Shop {
         })),
     };
     if (!o.looks.includes(o.skin)) o.skin = SKINS[0];
+    o.story = o.tale.n;
     return o;
   }
+  get slots() {
+    return SLOTS + (this.d.town.slots ? 2 : 0);
+  }
   save() {
+    this.d.story = this.d.tale.n;
     localStorage.setItem(KEY, JSON.stringify(this.d));
     localStorage.setItem('kk_skin', this.d.skin);
   }
@@ -187,11 +194,12 @@ export class Shop {
       ]);
     }
     if (p.id === 'bar') {
-      const hp = G.player.hp;
+      const hp = G.player.hp,
+        free = this.d.town.own.bar !== undefined;
       out.push(
         [
           'Hor fun dan white coffee (sihat penuh)',
-          25,
+          free ? 0 : 25,
           hp < 100 &&
             (() => {
               G.player.hp = 100;
@@ -199,7 +207,7 @@ export class Shop {
         ],
         [
           'Teh ais (sihat sikit)',
-          8,
+          free ? 0 : 8,
           hp < 100 &&
             (() => {
               G.player.hp = Math.min(100, hp + 30);
@@ -251,6 +259,7 @@ export class Shop {
         ]);
       }
     if (p.id === 'safe') {
+      if (this.page === 'own' || this.page === 'again') return G.town.rows(this, this.page);
       if (this.page === 'cars')
         return this.d.cars
           .map((c) => [
@@ -279,7 +288,7 @@ export class Shop {
           }),
       ]);
       out.push([
-        `Garaj (${this.d.cars.length} / ${SLOTS})`,
+        `Garaj (${this.d.cars.length} / ${this.slots})`,
         0,
         this.d.cars.length > 0 &&
           (() => {
@@ -292,7 +301,7 @@ export class Shop {
           own.slot ? `${own.name} dah ada dalam garaj` : `Simpan ${own.name}`,
           0,
           !own.slot &&
-            this.d.cars.length < SLOTS &&
+            this.d.cars.length < this.slots &&
             !['police', 'taxi'].includes(own.type) &&
             (() => {
               own.mods ||= { eng: 0, armor: 0, tires: 0 };
@@ -305,6 +314,7 @@ export class Shop {
               G.hud.msg(own.name + ' dah jadi milik kau', 2.5, 'car');
             }),
         ]);
+      out.push(...G.town.rows(this));
     }
     return out;
   }

@@ -8,7 +8,7 @@ export const ACTIONS = {
   KeyS: 'Belakang, brek',
   KeyA: 'Kiri',
   KeyD: 'Kanan',
-  ShiftLeft: 'Pecut',
+  ShiftLeft: 'Pecut, nitro dalam kereta',
   Space: 'Lompat, brek tangan',
   KeyF: 'Naik, rembat atau keluar kereta',
   KeyE: 'Guna, masuk kedai',
