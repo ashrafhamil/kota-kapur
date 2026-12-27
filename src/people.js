@@ -426,7 +426,7 @@ export class Human {
   }
   place() {
     this.group.position.copy(this.pos);
-    this.group.rotation.y = this.yaw;
+    this.group.rotation.set(0, this.yaw, 0);
     const u = this.rising;
     if (!u) return;
     // getting up from the ground: roll upright through a crouch
