@@ -1,6 +1,6 @@
 // The Ipoh map as the game sees it: surfaces, traffic lanes (driving on the left), pavements, signals and routes.
 // x is east, z is south. No three.js in here, so it can be tested without a browser.
-export const CURB = 0.15, WATER = -3.4, BED = -4.6;
+export const CURB = 0.15, WATER = -3.4, BED = -6;
 export const SURF = { ground: 0, road: 1, walk: 2, water: 3, green: 4, building: 5 };
 const hyp = Math.hypot;
 export function rng(seed) {

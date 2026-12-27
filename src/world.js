@@ -1,33 +1,13 @@
+// Builds Ipoh from the compiled map: roads and markings, pavements, the Kinta river, shophouses, trees, lamps, signals and the limestone hills.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {
-  N,
-  P,
-  RW,
-  HALF,
-  BLOCK,
-  SW,
-  CURB,
-  EDGE,
-  SEA,
-  cleared,
-  roadPos,
-  blockPos,
-  DIRS,
-  rightOf,
-  rng,
-  blockKind,
-  terrainH,
-} from './layout.js';
+import { city, CURB, WATER, BED, rng } from './city.js';
 import * as M from './materials.js';
-const { WALL } = M,
-  V3 = THREE.Vector3,
+import { Mesher, building, facadeMaterial, signMaterial } from './facades.js';
+const V3 = THREE.Vector3,
   _m = new THREE.Matrix4(),
-  _q = new THREE.Quaternion(),
-  _s = new V3(1, 1, 1),
   UP = new V3(0, 1, 0);
-const mtx = (x, y, z, yaw = 0, s = 1) =>
-  new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, yaw), new V3(s, s, s));
+const mtx = (x, y, z, yaw = 0, s = 1) => new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, yaw), new V3(s, s, s));
 // Instancing with our own culling + LOD: one draw per distinct shape, however many copies are on screen.
 class Batch {
   constructor(mat, shadow = true) {
@@ -135,370 +115,356 @@ const norm = (g) => {
   o.setIndex(g.index);
   return o;
 };
-const BT = {
-  // footprint + wall choices
-  brick: {
-    w: 23,
-    d: 21,
-    h: 24,
-    walls: [
-      [WALL.red, WALL.brown],
-      [WALL.brown, WALL.concrete],
-      [WALL.yellow, WALL.sand],
-    ],
-  },
-  brown: {
-    w: 19,
-    d: 21,
-    h: 21,
-    walls: [
-      [WALL.brown, WALL.granite],
-      [WALL.red, WALL.concrete],
-      [WALL.sand, WALL.sand],
-    ],
-  },
-  painted: {
-    w: 27,
-    d: 23,
-    h: 27,
-    walls: [
-      [WALL.painted, WALL.concrete],
-      [WALL.yellow, WALL.granite],
-      [WALL.red, WALL.sand],
-    ],
-  },
-  resid: {
-    w: 27,
-    d: 23,
-    h: 34,
-    walls: [
-      [WALL.white, WALL.concrete],
-      [WALL.grey, WALL.granite],
-      [WALL.smooth, WALL.concrete],
-    ],
-  },
-  shoprow: {
-    w: 35,
-    d: 19,
-    h: 10.5,
-    walls: [
-      [WALL.painted, WALL.painted],
-      [WALL.white, WALL.brown],
-      [WALL.red, WALL.brown],
-    ],
-  },
-  office: {
-    w: 31,
-    d: 27,
-    h: 50,
-    walls: [
-      [WALL.concrete, WALL.granite],
-      [WALL.smooth, WALL.granite],
-      [WALL.sand, WALL.granite],
-    ],
-  },
-  hotel: {
-    w: 29,
-    d: 25,
-    h: 54,
-    walls: [
-      [WALL.brown, WALL.sand],
-      [WALL.sand, WALL.granite],
-      [WALL.red, WALL.sand],
-    ],
-  },
-  deco: {
-    w: 34,
-    d: 34,
-    h: 96,
-    walls: [
-      [WALL.sand, WALL.granite],
-      [WALL.concrete, WALL.granite],
-    ],
-  },
-  tower: { w: 32, d: 32, h: 126, walls: [[WALL.granite, WALL.granite]] },
-  tower2: { w: 38, d: 30, h: 101, walls: [[WALL.granite, WALL.granite]] },
-  mid: {
-    w: 30,
-    d: 28,
-    h: 45,
-    walls: [
-      [WALL.white, WALL.granite],
-      [WALL.smooth, WALL.granite],
-      [WALL.granite, WALL.granite],
-    ],
-  },
-};
+const CH = 160; // size of one square of merged city geometry
 export class World {
   constructor(scene, R, phys) {
-    this.scene = scene;
-    this.R = R;
-    this.phys = phys;
-    this.buildings = [];
-    this.seats = [];
-    this.knock = new Map();
-    this.debris = [];
-    this.fountains = [];
-    this.near = [];
-    this.blips = [];
-    this.t = 0;
+    Object.assign(this, { scene, R, phys, buildings: [], seats: [], knock: new Map(), debris: [], fountains: [], near: [], batches: [], lamps: [], t: 0 });
   }
   fixed(desc) {
     return this.phys.createCollider(desc.setFriction(0.9));
   }
+  mesh(g, m, shadow = false) {
+    const o = new THREE.Mesh(g, m);
+    o.castShadow = shadow;
+    o.receiveShadow = true;
+    this.scene.add(o);
+    return o;
+  }
   async build(A) {
-    this.ground();
-    this.blocks();
-    await this.city(A);
-    this.nature(A);
+    this.placeLamps();
+    this.surfaces();
+    this.banks();
+    this.markings();
+    this.town();
     this.props(A);
-    this.ramps();
+    this.nature(A);
+    this.landmarks();
+    this.beyond();
     for (const b of this.batches) b.build(this.scene);
   }
-  ground() {
-    const S = 1700,
-      n = 170,
-      g = new THREE.PlaneGeometry(S, S, n, n).rotateX(-Math.PI / 2),
-      p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setY(i, terrainH(p.getX(i), p.getZ(i)));
-    g.computeVertexNormals();
-    const m = new THREE.Mesh(g, M.groundMaterial());
-    m.receiveShadow = true;
-    this.scene.add(m);
-    this.fixed(this.R.ColliderDesc.cuboid(EDGE + 14, 2, EDGE + 14).setTranslation(0, -2, 0));
-    const idx = [];
-    for (let i = 0; i < g.index.count; i += 3) {
-      const a = [0, 1, 2].map((k) => g.index.getX(i + k));
-      if (a.some((k) => Math.max(Math.abs(p.getX(k)), Math.abs(p.getZ(k))) > EDGE + 12)) idx.push(...a);
-    }
-    this.fixed(this.R.ColliderDesc.trimesh(new Float32Array(p.array), new Uint32Array(idx)));
-    const w = new THREE.Mesh(new THREE.PlaneGeometry(5200, 2400).rotateX(-Math.PI / 2), M.waterMaterial());
-    w.position.set(0, SEA, EDGE + 1230);
-    w.receiveShadow = true;
-    this.scene.add(w);
-    const LIM = S / 2 - 12;
-    for (const [x, z, a, b] of [
-      [LIM, 0, 1, LIM],
-      [-LIM, 0, 1, LIM],
-      [0, -LIM, LIM, 1],
-      [0, LIM, LIM, 1],
-    ])
-      this.fixed(this.R.ColliderDesc.cuboid(a, 200, b).setTranslation(x, 0, z));
-  }
-  blocks() {
-    const h = BLOCK / 2,
-      r = 3.2,
-      s = new THREE.Shape();
-    s.moveTo(-h + r, -h);
-    s.lineTo(h - r, -h);
-    s.absarc(h - r, -h + r, r, -Math.PI / 2, 0);
-    s.lineTo(h, h - r);
-    s.absarc(h - r, h - r, r, 0, Math.PI / 2);
-    s.lineTo(-h + r, h);
-    s.absarc(-h + r, h - r, r, Math.PI / 2, Math.PI);
-    s.lineTo(-h, -h + r);
-    s.absarc(-h + r, -h + r, r, Math.PI, Math.PI * 1.5);
-    const g = new THREE.ExtrudeGeometry(s, {
-        depth: CURB - 0.03,
-        bevelEnabled: true,
-        bevelThickness: 0.03,
-        bevelSize: 0.03,
-        bevelOffset: -0.03,
-        bevelSegments: 1,
-        curveSegments: 5,
-      }).rotateX(-Math.PI / 2),
-      by = { city: [], park: [] };
-    for (let i = 0; i < N; i++)
-      for (let j = 0; j < N; j++) {
-        const k = blockKind(i, j);
-        by[k === 'park' ? 'park' : 'city'].push([i, j]);
-        this.fixed(
-          this.R.ColliderDesc.roundCuboid(h - 0.06, CURB / 2 - 0.05 + 1, h - 0.06, 0.05).setTranslation(
-            blockPos(i),
-            CURB / 2 - 1,
-            blockPos(j),
-          ),
-        );
+  // ----- flat surfaces -----
+  surfaces() {
+    const all = { p: [], i: [] };
+    const sheet = (list, y, mat) => {
+      const p = [], ix = [];
+      for (const e of list) {
+        const V = (r) => r.map((q) => new THREE.Vector2(q[0], q[1])), F = THREE.ShapeUtils.triangulateShape(V(e.o), e.h.map(V)), pts = [e.o, ...e.h].flat(), k = p.length / 3;
+        for (const q of pts) p.push(q[0], y, q[1]);
+        for (const [a, b, c] of F) {
+          const cw = (pts[b][0] - pts[a][0]) * (pts[c][1] - pts[a][1]) - (pts[b][1] - pts[a][1]) * (pts[c][0] - pts[a][0]);
+          cw > 0 ? ix.push(k + a, k + c, k + b) : ix.push(k + a, k + b, k + c);
+        }
       }
-    for (const k in by) {
-      const m = new THREE.InstancedMesh(g, M.blockMaterial(k), by[k].length);
-      by[k].forEach(([i, j], n) => m.setMatrixAt(n, mtx(blockPos(i), 0, blockPos(j))));
-      m.receiveShadow = true;
-      m.computeBoundingSphere();
-      this.scene.add(m);
-    }
-  }
-  async city(A) {
-    const mats = {
-        wall: await M.wallMaterial(),
-        trim: M.trimMaterial(),
-        glass: M.glassMaterial(false),
-        shop: M.glassMaterial(true),
-        sign: M.signMaterial(),
-        roof: M.roofMaterial(),
-      },
-      B = (this.B = {});
-    for (const k in mats) B[k] = new Batch(mats[k], k === 'wall' || k === 'trim' || k === 'glass');
-    this.batches = Object.values(B);
-    const G = {}; // building -> role -> [hi, lo]
-    A.buildings.traverse((o) => {
-      if (!o.isMesh) return;
-      const nm = (o.parent.name.match(/_(hi|lo)$/) ? o.parent : o).name.replace(/_\d+$/, ''),
-        [, n, l] = nm.match(/^(.*)_(hi|lo)$/),
-        role = o.material.name;
-      (G[n] ||= {})[role] ||= [null, null];
-      G[n][role][l === 'hi' ? 0 : 1] = B[role === 'wall2' ? 'wall' : role].geo(norm(o.geometry));
-    });
-    const put = (type, x, z, yaw, r) => {
-      const t = BT[type],
-        [w1, w2] = t.walls[Math.floor(r() * t.walls.length)],
-        m = mtx(x, CURB, z, yaw),
-        tint = 0.84 + r() * 0.26,
-        warm = (r() - 0.5) * 0.08;
-      for (const role in G[type]) {
-        let [hi, lo] = G[type][role];
-        const col = role.startsWith('wall') ? new V3((role === 'wall' ? w1 : w2) * 2 + tint + warm, tint, tint - warm) : new V3(1, 1, 1);
-        if (hi == null) continue;
-        B[role === 'wall2' ? 'wall' : role].add(hi, lo, m, col, 88, lo == null ? 88 : 1e9);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+      g.setIndex(ix);
+      if (mat) this.mesh(g, mat);
+      if (y > BED + 0.1) {
+        const k = all.p.length / 3;
+        for (const v of p) all.p.push(v);
+        for (const v of ix) all.i.push(v + k);
       }
-      const sw = Math.abs(Math.sin(yaw)) > 0.5,
-        w = sw ? t.d : t.w,
-        d = sw ? t.w : t.d;
-      this.buildings.push({ x, z, w, d, h: t.h });
-      if (type === 'deco') {
-        this.fixed(this.R.ColliderDesc.cuboid(17, 18, 17).setTranslation(x, 18, z));
-      } else this.fixed(this.R.ColliderDesc.cuboid(w / 2 - 0.4, t.h / 2, d / 2 - 0.4).setTranslation(x, t.h / 2, z));
     };
-    const LOW = ['brick', 'brown', 'painted', 'shoprow', 'brick', 'resid'],
-      MID = ['office', 'hotel', 'mid', 'resid', 'painted'],
-      TOP = ['tower', 'deco', 'tower2', 'tower'];
-    for (let i = 0; i < N; i++)
-      for (let j = 0; j < N; j++) {
-        const k = blockKind(i, j),
-          r = rng(i * 97 + j * 31 + 5),
-          cx = blockPos(i),
-          cz = blockPos(j),
-          lim = BLOCK / 2 - SW;
-        if (['park', 'stunt', 'lot', 'plaza'].includes(k)) continue;
-        if (k === 'downtown') {
-          const o = r() < 0.5;
-          for (const [a, b] of [
-            [-1, -1],
-            [1, -1],
-            [-1, 1],
-            [1, 1],
-          ]) {
-            const t = r() < 0.72 ? TOP[Math.floor(r() * 4)] : MID[Math.floor(r() * 3)];
-            put(t, cx + a * (lim - BT[t].w / 2), cz + b * (lim - BT[t].d / 2), b > 0 ? 0 : Math.PI, r);
-          }
-          continue;
-        }
-        const L = k === 'mid' ? MID : LOW;
-        for (const s of [-1, 1]) {
-          let x = -lim,
-            guard = 0;
-          const row = [];
-          while (guard++ < 12) {
-            const t = L[Math.floor(r() * L.length)];
-            if (x + BT[t].w > lim + 0.1) {
-              const f = L.find((q) => x + BT[q].w <= lim + 0.1);
-              if (!f) break;
-              row.push([f, x]);
-              x += BT[f].w;
-              continue;
-            }
-            row.push([t, x]);
-            x += BT[t].w;
-          }
-          const gap = (lim - x) / Math.max(1, row.length - 1);
-          row.forEach(([t, px], n) => put(t, cx + px + BT[t].w / 2 + gap * n, cz + s * (lim - BT[t].d / 2), s > 0 ? 0 : Math.PI, r));
+    sheet(city.road, 0, M.roadMaterial());
+    sheet(city.walk, CURB, M.pavingMaterial());
+    sheet(city.lane, CURB, M.yardMaterial('lane'));
+    sheet(city.ground, CURB, M.yardMaterial('yard'));
+    sheet(city.green, CURB, M.yardMaterial('green'));
+    const { x0, x1, z0, z1 } = city.box, w = this.mesh(new THREE.PlaneGeometry(x1 - x0 + 2400, z1 - z0 + 2400).rotateX(-Math.PI / 2), M.waterMaterial());
+    w.position.set((x0 + x1) / 2, WATER, (z0 + z1) / 2);
+    this.fixed(this.R.ColliderDesc.cuboid((x1 - x0) / 2, 1, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, BED - 1, (z0 + z1) / 2));
+    this.fixed(this.R.ColliderDesc.trimesh(new Float32Array(all.p), new Uint32Array(all.i)));
+    // the edge of the playable city
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, X = (x1 - x0) / 2, Z = (z1 - z0) / 2;
+    for (const [x, z, a, b] of [[x0 - 1, cz, 1, Z], [x1 + 1, cz, 1, Z], [cx, z0 - 1, X, 1], [cx, z1 + 1, X, 1]]) this.fixed(this.R.ColliderDesc.cuboid(a, 80, b).setTranslation(x, 0, z));
+  }
+  // kerb faces, river walls and parapets
+  banks() {
+    const kerb = new Mesher(), wall = new Mesher(), phys = { p: [], i: [] }, W = [1, 1, 1];
+    const each = (list, f) => list.forEach((e) => [e.o, ...e.h].forEach((r) => r.forEach((a, i) => {
+      const b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L > 0.05) f(a, b, L, (b[1] - a[1]) / L, -(b[0] - a[0]) / L);
+    })));
+    const side = (q, sx, sz, d) => city.surface(q[0] + sx * d, q[1] + sz * d);
+    each(city.road, (a, b, L, nx, nz) => {
+      const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (side(m, nx, nz, 0.8) === 3) return;
+      // seen from the road, so the face points back at it
+      kerb.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], CURB, b[1]], [a[0], CURB, a[1]], [-nx, 0, -nz], L / 2, 0.1, 18, W);
+    });
+    const bank = (a, b, L, nx, nz) => {
+      const n = Math.max(1, Math.round(L / 6));
+      for (let k = 0; k < n; k++) {
+        const s = k / n, t = (k + 1) / n, A = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s], B = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], c = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+        if (side(c, nx, nz, 1.2) !== 3 || Math.abs(c[0] - city.box.x0) < 1 || Math.abs(c[0] - city.box.x1) < 1 || Math.abs(c[1] - city.box.z0) < 1 || Math.abs(c[1] - city.box.z1) < 1) continue;
+        const l = L / n, yaw = Math.atan2(nx, nz);
+        wall.quad([B[0], BED, B[1]], [A[0], BED, A[1]], [A[0], CURB, A[1]], [B[0], CURB, B[1]], [nx, 0, nz], l / 3, 2, 18, W);
+        wall.box(c[0] - nx * 0.14, CURB, c[1] - nz * 0.14, l / 2 + 0.03, 0.12, CURB + 0.5, [nx, nz], 18, [1.15, 1.13, 1.08]);
+        wall.box(c[0] - nx * 0.14, CURB + 0.86, c[1] - nz * 0.14, l / 2 + 0.03, 0.05, CURB + 0.96, [nx, nz], 18, [0.35, 0.5, 0.45]);
+        wall.box(A[0] - nx * 0.14, CURB, A[1] - nz * 0.14, 0.09, 0.09, CURB + 1.02, [nx, nz], 18, [0.35, 0.5, 0.45]);
+        this.fixed(this.R.ColliderDesc.cuboid(l / 2, 3.6, 0.14).setTranslation(c[0] - nx * 0.14, CURB + 1.05 - 3.6, c[1] - nz * 0.14).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }));
+      }
+    };
+    for (const l of [city.road, city.walk, city.lane, city.ground, city.green]) each(l, bank);
+    this.fm = facadeMaterial();
+    if (kerb.ix.length) this.mesh(kerb.geometry(), this.fm);
+    if (wall.ix.length) this.mesh(wall.geometry(), this.fm, true);
+  }
+  // ----- paint on the road -----
+  markings() {
+    const p = [], c = [], ix = [], WH = [0.72, 0.72, 0.7], YE = [0.66, 0.46, 0.05];
+    const strip = (path, off, s0, s1, w, col) => {
+      const cut = [s0, ...path.d.filter((d) => d > s0 + 0.05 && d < s1 - 0.05), s1];
+      for (let i = 1; i < cut.length; i++) {
+        const a0 = path.at(cut[i - 1] + 0.01, off - w), a1 = path.at(cut[i - 1] + 0.01, off + w), b0 = path.at(cut[i] - 0.01, off - w), b1 = path.at(cut[i] - 0.01, off + w), k = p.length / 3;
+        for (const q of [a0, a1, b1, b0]) p.push(q.x, 0.014, q.z), c.push(...col);
+        ix.push(k, k + 2, k + 1, k, k + 3, k + 2);
+      }
+    };
+    const dash = (path, off, s0, s1, on, gap, w, col) => { for (let s = s0; s + on <= s1; s += on + gap) strip(path, off, s, s + on, w, col); };
+    for (const e of city.edges) {
+      const a = e.ta + 1.5, b = e.path.len - e.tb - 1.5, H = e.w / 2;
+      if (b - a < 5) continue;
+      if (e.k) e.r ? (strip(e.path, 0.14, a, b, 0.05, WH), strip(e.path, -0.14, a, b, 0.05, WH)) : dash(e.path, 0, a, b, 2.4, 3.6, 0.055, WH);
+      for (const arc of [e.fw, e.bw]) if (arc) for (let l = 1; l < arc.lanes; l++) dash(arc.path, city.offset(arc, l) + e.lw / 2, arc.sgn > 0 ? a : e.path.len - b, arc.sgn > 0 ? b : e.path.len - a, 2.4, 4.4, 0.055, WH);
+      for (const s of [1, -1]) {
+        if (!city.walkable(e, s)) continue;
+        if (e.r) strip(e.path, s * (H - 0.28), a, b, 0.045, YE), strip(e.path, s * (H - 0.46), a, b, 0.045, YE);
+        else for (let q = a + 4; q < b - 4; q += 6) strip(e.path, s * (H - 1), q, q + 0.1, 0.95, WH);
+      }
+      for (const arc of [e.fw, e.bw]) {
+        if (!arc?.sig) continue;
+        const hi = arc.two ? (arc.lanes * e.lw) : (arc.lanes * e.lw) / 2, lo = arc.two ? 0.2 : -hi, mid = (hi + lo) / 2, end = arc.len - arc.t1 - 0.2;
+        strip(arc.path, mid, end - 4.6, end - 4.25, (hi - lo) / 2, WH);
+        for (let o = -H + 0.7; o < H - 0.4; o += 1.1) strip(arc.path, o, end - 3.4, end - 0.6, 0.27, WH);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    g.setIndex(ix);
+    this.mesh(g, M.paintMaterial());
+  }
+  // ----- buildings, merged per square so whole squares can be skipped -----
+  town() {
+    const C = new Map(), key = (b) => Math.floor(b.p[0][0] / CH) + ',' + Math.floor(b.p[0][1] / CH), sm = signMaterial(), tri = { p: [], i: [] };
+    const front = (x, z) => { const q = city.nearest(x, z, 40); return q ? q.d - q.e.w / 2 : 1e9; };
+    for (const b of city.buildings) {
+      const k = key(b), c = C.get(k) || C.set(k, { m: new Mesher(), s: new Mesher() }).get(k), r = building(b, c.m, c.s, front, (x, z, w) => this.fixed(this.R.ColliderDesc.cuboid(w, 2, w).setTranslation(x, 2, z)));
+      b.top = r.top;
+      const n = b.p.length;
+      for (let i = 0; i < n; i++) {
+        const P = b.p[i], Q = b.p[(i + 1) % n], L = Math.hypot(Q[0] - P[0], Q[1] - P[1]), nx = (Q[1] - P[1]) / (L || 1), nz = -(Q[0] - P[0]) / (L || 1), deep = r.old && !b.w && n < 40 && L > 4 && front((P[0] + Q[0]) / 2 + nx, (P[1] + Q[1]) / 2 + nz) < 9.5 ? 2.3 : 0;
+        // two bands: the recessed ground floor, then the upper floors that hang over the five-foot way
+        for (const [y0, y1, d] of deep ? [[0, CURB + 3.9, deep], [CURB + 3.9, r.top + 1, 0]] : [[0, r.top + 1, 0]]) {
+          const o = tri.p.length / 3;
+          tri.p.push(P[0] - nx * d, y0, P[1] - nz * d, Q[0] - nx * d, y0, Q[1] - nz * d, Q[0] - nx * d, y1, Q[1] - nz * d, P[0] - nx * d, y1, P[1] - nz * d);
+          tri.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
         }
       }
+    }
+    this.fixed(this.R.ColliderDesc.trimesh(new Float32Array(tri.p), new Uint32Array(tri.i)));
+    for (const { m, s } of C.values()) {
+      this.mesh(m.geometry(), this.fm, true);
+      if (s.ix.length) this.mesh(s.geometry(), sm);
+    }
+  }
+  // ----- lamp posts, and the light they throw, baked into one small texture -----
+  placeLamps() {
+    for (const e of city.edges) {
+      let n = 0;
+      for (let s = e.ta + 6; s < e.path.len - e.tb - 4; s += e.r ? 24 : 30) {
+        const sd = n++ % 2 ? 1 : -1;
+        for (const side of e.w > 13 ? [1, -1] : [sd]) {
+          const q = e.path.at(s, side * (e.w / 2 + 0.45));
+          if (city.surface(q.x, q.z) !== 2 || this.lamps.some((l) => Math.hypot(l.x - q.x, l.z - q.z) < 13)) continue;
+          this.lamps.push({ x: q.x, z: q.z, yaw: Math.atan2(-q.fz * side, q.fx * side) });
+        }
+      }
+    }
+    const { x0, z0, x1, z1 } = city.box, k = 3, W = Math.ceil((x1 - x0) / k), H = Math.ceil((z1 - z0) / k), d = new Uint8Array(W * H);
+    for (const l of this.lamps) {
+      const lx = l.x + Math.sin(l.yaw) * 1.8 - x0, lz = l.z + Math.cos(l.yaw) * 1.8 - z0;
+      for (let j = Math.max(0, Math.floor((lz - 24) / k)); j < Math.min(H, (lz + 24) / k); j++) for (let i = Math.max(0, Math.floor((lx - 24) / k)); i < Math.min(W, (lx + 24) / k); i++) {
+        const r2 = ((i + 0.5) * k - lx) ** 2 + ((j + 0.5) * k - lz) ** 2;
+        d[j * W + i] = Math.min(255, d[j * W + i] + 190 / (1 + r2 * 0.028) - 9);
+      }
+    }
+    M.setLampMap(d, W, H, city.box);
+  }
+  props(A) {
+    const pn = (n) => A.props.getObjectByName(n), S = (this.sets = {});
+    for (const n of ['hydrant', 'trashcan', 'utilbox', 'trashbag', 'bench']) S[n] = this.nearSet(pn(n));
+    const pm = M.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.35 }), { key: 'prop' }), PB = (this.PB = new Batch(pm)), BB = (this.BB = new Batch(M.patch(new THREE.MeshStandardMaterial({ color: 0xd8d2c4 }), { key: 'bulb', emis: 'totalEmissiveRadiance+=vec3(1.,.78,.48)*uNight*7.;' }), false));
+    this.batches.push(PB, BB);
+    const col = { pole: [0.2, 0.21, 0.22], darkpaint: [0.025, 0.028, 0.028], sigyellow: [0.03, 0.03, 0.03], shelter: [0.35, 0.42, 0.45], cone: [0.8, 0.15, 0.02], conew: [0.8, 0.8, 0.8] }, gid = {};
+    this.lens = {};
+    for (const n of ['lamp', 'signal', 'busstop', 'cone']) {
+      const parts = [], o0 = pn(n);
+      (o0.isMesh ? [o0] : o0.children).forEach((o) => {
+        const mn = o.material.name, g = norm(o.geometry);
+        if (mn === 'bulb') return void (gid.bulb = BB.geo(g));
+        if (mn.startsWith('sig_')) return void (this.lens[mn[4]] = o.geometry);
+        const c = col[mn] || [0.5, 0.5, 0.5], a = g.attributes.color;
+        for (let i = 0; i < a.count; i++) a.setXYZ(i, ...c);
+        parts.push(g);
+      });
+      const mg = mergeGeometries(parts);
+      gid[n] = PB.geo(mg);
+      this[n + 'G'] = mg;
+    }
+    for (const l of this.lamps) {
+      const m = mtx(l.x, CURB, l.z, l.yaw), a = PB.add(gid.lamp, null, m, null, 1e9, 320), b = BB.add(gid.bulb, null, m, null, 1e9, 320);
+      this.addKnock({ ...l, y: CURB, r: 0.3, m: 120, hy: 3.6, min: 11, batch: [[PB, a], [BB, b]], geoM: [this.lampG, pm], col: this.fixed(this.R.ColliderDesc.cylinder(3.5, 0.14).setTranslation(l.x, 3.6, l.z)), kind: 'lamp' });
+    }
+    const KS = { r: 0.4, m: 14, hy: 0.45 }, r = rng(9), busy = (x, z) => this.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 1.8);
+    const add = (set, x, z, yaw, kn) => {
+      const e = { x, z, y: CURB, yaw, m: mtx(x, CURB, z, yaw) };
+      S[set].items.push(e);
+      this.addKnock({ ...KS, ...kn, x, z, y: CURB, yaw, kind: set, near: e, geo: S[set].prims });
+    };
+    for (const e of city.edges) for (const side of [1, -1]) {
+      const w = city.walkable(e, side);
+      if (!w) continue;
+      for (let s = w[0] + 5; s < w[1] - 4; s += 9 + r() * 14) {
+        const q = e.path.at(s, side * (e.w / 2 + 0.55)), yaw = Math.atan2(-q.fz * side, q.fx * side), k = r();
+        if (busy(q.x, q.z) || city.surface(q.x, q.z) !== 2) continue;
+        if (k < 0.42) add('trashcan', q.x, q.z, yaw);
+        else if (k < 0.52) add('hydrant', q.x, q.z, yaw, { m: 40, water: 1 });
+        else if (k < 0.66) add('bench', q.x, q.z, yaw + Math.PI, { r: 0.9, m: 45 });
+        else if (k < 0.76) add('utilbox', q.x, q.z, yaw, { m: 60 });
+        else if (k < 0.88) add('trashbag', q.x, q.z, r() * 6, { m: 5, hy: 0.25 });
+        else if (k < 0.91 && e.r && w[1] - w[0] > 40) {
+          PB.add(gid.busstop, null, mtx(q.x, CURB, q.z, yaw), null, 1e9, 200);
+          this.fixed(this.R.ColliderDesc.cuboid(2, 1.3, 0.3).setTranslation(q.x, 1.4, q.z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }));
+        }
+      }
+    }
+    // signals stand on the left kerb of each approach
+    const at = [];
+    for (const g of city.signals) for (const a of g.into) {
+      const q = a.path.at(a.len - a.t1 - 1.2, a.e.w / 2 + 0.6);
+      if (city.surface(q.x, q.z) === 1) continue;
+      const m = mtx(q.x, 0.1, q.z, Math.atan2(-q.fx, -q.fz));
+      PB.add(gid.signal, null, m, null, 1e9, 260);
+      this.fixed(this.R.ColliderDesc.cylinder(3, 0.15).setTranslation(q.x, 3, q.z));
+      at.push({ a, m });
+    }
+    this.sig = at;
+    this.sigM = {};
+    for (const c of ['r', 'a', 'g']) {
+      const m = new THREE.InstancedMesh(this.lens[c], new THREE.MeshBasicMaterial(), Math.max(1, at.length));
+      at.forEach((q, i) => (m.setMatrixAt(i, q.m), m.setColorAt(i, new THREE.Color(0, 0, 0))));
+      m.count = at.length;
+      m.frustumCulled = false;
+      this.scene.add(m);
+      this.sigM[c] = m;
+    }
+    const n = 700, g = new THREE.BufferGeometry();
+    this.sp = { n, p: new Float32Array(n * 3).fill(-50), v: new Float32Array(n * 3), l: new Float32Array(n), i: 0 };
+    g.setAttribute('position', new THREE.BufferAttribute(this.sp.p, 3));
+    this.sp.o = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.16, color: 0xdfeef5, transparent: true, opacity: 0.55, depthWrite: false }));
+    this.sp.o.frustumCulled = false;
+    this.scene.add(this.sp.o);
   }
   nature(A) {
-    const G = {},
-      bark = new THREE.MeshStandardMaterial({ color: 0x5a4838, roughness: 0.95 }),
-      lm = M.leafMaterial(A.leaf),
-      pm = M.leafMaterial(A.palm);
+    const G = {}, bark = new THREE.MeshStandardMaterial({ color: 0x5a4838, roughness: 0.95 });
     M.patch(bark, { key: 'bark', uv: true, map: 'diffuseColor.rgb*=.6+.7*vns(vec2(vU.x*9.,vU.y*2.));' });
-    const B = { bark: new Batch(bark), leaf: new Batch(lm), palm: new Batch(pm) };
+    const B = { bark: new Batch(bark), leaf: new Batch(M.leafMaterial(A.leaf)), palm: new Batch(M.leafMaterial(A.palm)) };
     this.batches.push(...Object.values(B));
     A.nature.traverse((o) => {
       if (!o.isMesh) return;
-      const nm = (/_(hi|lo)$/.test(o.parent.name) ? o.parent : o).name.replace(/_(\d+)$/, ''),
-        [, n, l] = nm.match(/^(.*)_(hi|lo)$/),
-        role = o.material.name;
-      const g = norm(o.geometry);
+      const nm = (/_(hi|lo)$/.test(o.parent.name) ? o.parent : o).name.replace(/_(\d+)$/, ''), [, n, l] = nm.match(/^(.*)_(hi|lo)$/), role = o.material.name, g = norm(o.geometry);
       g.deleteAttribute('color');
       ((G[n] ||= {})[role] ||= [null, null])[l === 'hi' ? 0 : 1] = B[role].geo(g);
     });
-    const put = (n, x, z, s, yaw, solid = true, y = null) => {
-      const m = mtx(x, y ?? terrainH(x, z) + (Math.max(Math.abs(x), Math.abs(z)) < HALF ? CURB : -0.1), z, yaw, s);
-      for (const role in G[n]) {
-        const [hi, lo] = G[n][role];
-        B[role].add(hi, lo, m, null, 48, n === 'bush' ? 110 : 1e9);
-      }
-      if (solid) this.fixed(this.R.ColliderDesc.cylinder(2, 0.22 * s).setTranslation(x, m.elements[13] + 2, z));
+    const put = (n, x, z, s, yaw, solid = true, y = CURB) => {
+      const m = mtx(x, y - 0.05, z, yaw, s);
+      for (const role in G[n]) B[role].add(G[n][role][0], G[n][role][1], m, null, 42, n === 'bush' ? 90 : 420);
+      if (solid) this.fixed(this.R.ColliderDesc.cylinder(2, 0.22 * s).setTranslation(x, y + 2, z));
     };
-    const r = rng(77),
-      T = ['tree0', 'tree1', 'tree2'],
-      pick = () => T[Math.floor(r() * 3)];
-    this.pits = [];
-    for (let i = 0; i < N; i++)
-      for (let j = 0; j < N; j++) {
-        const cx = blockPos(i),
-          cz = blockPos(j),
-          k = blockKind(i, j),
-          h = BLOCK / 2,
-          palm = j === N - 1 || (i % 3 === 0 && k !== 'park');
-        for (const o of [-34, -17, 0, 17, 34])
-          for (const [x, z] of [
-            [o, -h + 1.1],
-            [o, h - 1.1],
-            [-h + 1.1, o],
-            [h - 1.1, o],
-          ])
-            if (r() < (k === 'downtown' ? 0.5 : 0.68)) {
-              this.pits.push([cx + x, cz + z]);
-              palm
-                ? put(r() < 0.5 ? 'palm0' : 'palm1', cx + x, cz + z, 0.85 + r() * 0.25, r() * 6.3)
-                : put(pick(), cx + x, cz + z, 0.72 + r() * 0.25, r() * 6.3);
-            }
-        if (k === 'park') {
-          for (let n = 0; n < 34; n++) {
-            const x = (r() - 0.5) * 70,
-              z = (r() - 0.5) * 70,
-              d = Math.hypot(x, z);
-            if (Math.abs(d - 19) < 3 || Math.abs(Math.abs(x) - Math.abs(z)) < 3.4 || d < 6) continue;
-            put(pick(), cx + x, cz + z, 0.9 + r() * 0.4, r() * 6.3);
-          }
-          for (let n = 0; n < 30; n++) {
-            const a = r() * 6.3;
-            put('bush', cx + Math.cos(a) * 23, cz + Math.sin(a) * 23, 0.8 + r() * 0.5, a, false);
-          }
-        }
-        if (k === 'plaza')
-          for (const [x, z] of [
-            [-20, -20],
-            [20, -20],
-            [-20, 20],
-            [20, 20],
-            [-20, 0],
-            [20, 0],
-          ])
-            put('palm1', cx + x, cz + z, 1, r() * 6);
+    this.put = put;
+    const r = rng(77), T = ['tree0', 'tree1', 'tree2'], pick = () => T[Math.floor(r() * 3)], shut = (x, z) => city.surface(x, z) === 5 || [[3, 0], [-3, 0], [0, 3], [0, -3]].some(([a, b]) => city.surface(x + a, z + b) === 5);
+    // street trees only where no shopfront is in the way
+    for (const e of city.edges) for (const side of [1, -1]) {
+      const w = city.walkable(e, side);
+      if (w) for (let s = w[0] + 8; s < w[1] - 6; s += 14 + r() * 8) {
+        const q = e.path.at(s, side * (e.w / 2 + 3.4));
+        if (city.surface(q.x, q.z) === 1 || city.surface(q.x, q.z) === 3 || shut(q.x, q.z) || r() < 0.25) continue;
+        put(r() < 0.3 ? 'palm0' : pick(), q.x, q.z, 0.85 + r() * 0.4, r() * 6.3);
       }
-    for (let n = 0; n < 620; n++) {
-      const x = (r() - 0.5) * 1560,
-        z = -r() * 1200 + EDGE;
-      if (Math.max(Math.abs(x), Math.abs(z)) < EDGE + 9 || cleared(x, z)) continue;
-      put(r() < 0.9 ? pick() : 'bush', x, z, 0.85 + r() * 0.6, r() * 6.3, Math.max(Math.abs(x), Math.abs(z)) < EDGE + 120);
     }
-    for (let n = 0; n < 46; n++) {
-      const x = -HALF + (n * (2 * HALF)) / 45 + r() * 6;
-      if (cleared(x, EDGE + 18)) continue;
-      put(r() < 0.5 ? 'palm0' : 'palm1', x, EDGE + 15 + r() * 6, 0.9 + r() * 0.3, r() * 6);
+    const { x0, x1, z0, z1 } = city.box, hall = (x, z) => x > -330 && x < -70 && z > -370 && z < -110; // the Padang stays open
+    for (let i = 0; i < 5200; i++) {
+      const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), s = city.surface(x, z), near = city.nearest(x, z, 30);
+      if ((s === 4 && !(hall(x, z) && r() < 0.985) && r() < 0.55) || (s === 0 && r() < 0.16 && (!near || near.d > near.e.w / 2 + 5))) if (!shut(x, z) && ![[2, 0], [-2, 0], [0, 2], [0, -2]].some(([a, b]) => [1, 3].includes(city.surface(x + a, z + b)))) put(r() < 0.12 ? 'palm1' : r() < 0.25 ? 'bush' : pick(), x, z, 0.85 + r() * 0.7, r() * 6.3, true);
     }
+  }
+  // ----- places people know -----
+  landmarks() {
+    const white = M.patch(new THREE.MeshStandardMaterial({ color: 0xe9e4d8, roughness: 0.8 }), { key: 'lmw', map: 'diffuseColor.rgb*=.84+.2*vns(vWP.xz*.6+vWP.y*.8); diffuseColor.rgb*=1.-.2*smoothstep(.6,.95,vns(vec2(vWP.x+vWP.z,vWP.y*.3)));' }), gold = M.patch(new THREE.MeshStandardMaterial({ color: 0xc79a35, roughness: 0.32, metalness: 0.75 }), { key: 'lmg' }), teal = M.patch(new THREE.MeshStandardMaterial({ color: 0x3f8278, roughness: 0.45, metalness: 0.2 }), { key: 'lmt' });
+    const add = (g, m, x, y, z, yaw = 0) => { const o = this.mesh(g.rotateY(yaw), m, true); o.position.set(x, y, z); return o; }, box = (a, b, c) => new THREE.BoxGeometry(a, b, c), cyl = (a, b, h, n = 20) => new THREE.CylinderGeometry(a, b, h, n), dome = (R) => new THREE.LatheGeometry([[0, 1.32], [0.05, 1.18], [0.3, 1.02], [0.62, 0.86], [0.92, 0.58], [1.04, 0.28], [1, 0.05], [0.94, 0]].reverse().map(([a, b]) => new THREE.Vector2(a * R, b * R)), 28);
+    for (const b of city.buildings) {
+      if (!b.w) continue;
+      const cx = b.p.reduce((s, q) => s + q[0], 0) / b.p.length, cz = b.p.reduce((s, q) => s + q[1], 0) / b.p.length, area = Math.abs(b.p.reduce((s, q, i) => { const n = b.p[(i + 1) % b.p.length]; return s + q[0] * n[1] - n[0] * q[1]; }, 0)) / 2;
+      if (!/Masjid/.test(b.n || '')) continue;
+      const R = Math.min(9, Math.sqrt(area) * 0.17);
+      add(cyl(R * 1.05, R * 1.05, R * 0.7, 28), white, cx, b.top + R * 0.35, cz);
+      add(dome(R), area > 1500 ? gold : teal, cx, b.top + R * 0.7, cz);
+      const q = b.p.reduce((a, p) => (Math.hypot(p[0] - cx, p[1] - cz) > Math.hypot(a[0] - cx, a[1] - cz) ? p : a)), d = Math.hypot(q[0] - cx, q[1] - cz), mx = cx + ((q[0] - cx) / d) * (d - 3), mz = cz + ((q[1] - cz) / d) * (d - 3), h = area > 1500 ? 38 : 22;
+      add(cyl(1.3, 1.7, h, 8), white, mx, h / 2, mz);
+      add(cyl(2.3, 1.6, 1.1, 8), white, mx, h * 0.8, mz);
+      add(dome(1.6), gold, mx, h, mz);
+      this.fixed(this.R.ColliderDesc.cylinder(h / 2, 1.7).setTranslation(mx, h / 2, mz));
+    }
+    // clock tower in the open ground beside the old town mosque
+    const [x, z] = [-262, -30], spot = [];
+    for (let r = 0; r < 90 && !spot.length; r += 3) for (let a = 0; a < 6.28; a += 0.4) { const X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if ([[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].every(([u, v]) => [0, 4].includes(city.surface(X + u, Z + v)))) { spot.push([X, Z]); break; } }
+    if (spot.length) {
+      const [X, Z] = spot[0];
+      this.clock = { x: X, z: Z };
+      add(box(8, 0.5, 8), white, X, CURB + 0.25, Z); add(box(4.6, 5, 4.6), white, X, 3, Z); add(box(3.4, 9, 3.4), white, X, 10, Z); add(box(4.2, 0.4, 4.2), white, X, 14.6, Z); add(box(2.9, 2.6, 2.9), white, X, 16, Z); add(cyl(0.05, 2.3, 2.4, 4), teal, X, 18.5, Z, Math.PI / 4);
+      const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#f6f1e2'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill(); g.strokeStyle = '#1c1c1c'; g.lineWidth = 5; g.stroke(); for (let i = 0; i < 12; i++) { const a = i * 0.5236; g.beginPath(); g.moveTo(64 + Math.cos(a) * 46, 64 + Math.sin(a) * 46); g.lineTo(64 + Math.cos(a) * 55, 64 + Math.sin(a) * 55); g.stroke(); } g.beginPath(); g.moveTo(64, 64); g.lineTo(64, 24); g.moveTo(64, 64); g.lineTo(92, 74); g.stroke();
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const cm = M.patch(new THREE.MeshStandardMaterial({ map: t, roughness: 0.4 }), { key: 'clock', emis: 'totalEmissiveRadiance+=diffuseColor.rgb*uNight*.8;' });
+      for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2, o = add(new THREE.CircleGeometry(1.25, 28), cm, X + Math.sin(a) * 1.72, 12.6, Z + Math.cos(a) * 1.72, a); o.castShadow = false; }
+      this.fixed(this.R.ColliderDesc.cuboid(2.3, 8, 2.3).setTranslation(X, 8, Z));
+    }
+    // railway station: a long white front with domes, looking east over the forecourt garden
+    const S = { x: -552, z: 5, yaw: 1.24 }, P = (a, y, b) => [S.x + Math.cos(S.yaw) * a + Math.sin(S.yaw) * b, y, S.z - Math.sin(S.yaw) * a + Math.cos(S.yaw) * b], pt = (g, m, a, y, b) => add(g, m, ...P(a, y, b), S.yaw);
+    pt(box(112, 9, 13), white, 0, 4.5, -4); pt(box(26, 15, 16), white, 0, 7.5, -4); pt(cyl(6.6, 6.6, 3.6, 28), white, 0, 16.8, -4); pt(dome(6.6), white, 0, 18.6, -4);
+    const dark = new THREE.MeshStandardMaterial({ color: 0x2a2f31, roughness: 0.6 }), arch = (w, h) => { const s = new THREE.Shape(); s.moveTo(-w, 0); s.lineTo(-w, h - w); s.absarc(0, h - w, w, Math.PI, 0, true); s.lineTo(w, 0); return new THREE.ShapeGeometry(s, 10); };
+    for (const s of [-1, 1]) { pt(box(9, 13, 15), white, s * 52, 6.5, -4); pt(cyl(3.4, 3.4, 2, 20), white, s * 52, 14, -4); pt(dome(3.4), white, s * 52, 15, -4); pt(dome(1.7), white, s * 11.5, 15, 2.6); }
+    for (let a = -48; a <= 48; a += 6) if (Math.abs(a) > 13) { pt(box(1, 7.5, 1), white, a, 3.75, 6.6); pt(arch(2, 6.4), dark, a + 3, CURB, 2.56); }
+    pt(box(112, 0.6, 5), white, 0, 7.6, 4.8); for (const a of [-7, 0, 7]) pt(arch(2.5, 8.5), dark, a, CURB, 4.06);
+    this.fixed(this.R.ColliderDesc.cuboid(56, 8, 8).setTranslation(...P(0, 8, -4)).setRotation({ x: 0, y: Math.sin(S.yaw / 2), z: 0, w: Math.cos(S.yaw / 2) }));
+  }
+  // ----- outside the playable city: low roofs, then limestone hills -----
+  beyond() {
+    const { x0, x1, z0, z1 } = city.box, r = rng(5), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const s = new THREE.Shape(); s.moveTo(-6000, -6000); s.lineTo(6000, -6000); s.lineTo(6000, 6000); s.lineTo(-6000, 6000);
+    const h = new THREE.Path(); h.moveTo(x0 - cx, z0 - cz); h.lineTo(x0 - cx, z1 - cz); h.lineTo(x1 - cx, z1 - cz); h.lineTo(x1 - cx, z0 - cz); s.holes.push(h);
+    this.mesh(new THREE.ShapeGeometry(s).rotateX(Math.PI / 2).scale(1, 1, 1), M.yardMaterial('far')).position.set(cx, CURB - 0.02, cz);
+    const box = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), M.patch(new THREE.MeshStandardMaterial({ roughness: 0.9 }), { key: 'farb', map: 'vec2 fw=vec2(abs(vWN.x)>.5?vWP.z:vWP.x,vWP.y); float wn=step(.35,fract(fw.x/3.4))*step(.4,fract(fw.y/3.5))*step(abs(vWN.y),.5); diffuseColor.rgb*=mix(1.,.35,wn); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.2,.13),step(.5,vWN.y)*.7);', emis: 'totalEmissiveRadiance+=vec3(1.,.75,.45)*wn*uNight*.5*step(.6,h21(floor(fw/vec2(3.4,3.5))));' }), 900), c = new THREE.Color(), q = new THREE.Quaternion();
+    let n = 0;
+    while (n < 900) {
+      const x = cx + (r() - 0.5) * (x1 - x0 + 900), z = cz + (r() - 0.5) * (z1 - z0 + 900);
+      if (x > x0 - 14 && x < x1 + 14 && z > z0 - 14 && z < z1 + 14) continue;
+      const t = r() < 0.05 ? 25 + r() * 30 : 6 + r() * 7;
+      box.setMatrixAt(n, _m.compose(new V3(x, 0, z), q.setFromAxisAngle(UP, 0.24 + Math.floor(r() * 2) * 1.5708), new V3(10 + r() * 22, t, 9 + r() * 10)));
+      box.setColorAt(n++, c.setHSL(0.09 + r() * 0.04, 0.18, 0.55 + r() * 0.25));
+    }
+    box.computeBoundingSphere();
+    this.scene.add(box);
+    const N = (x, y) => { const f = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); }, i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, k = (t) => t * t * (3 - 2 * t); return (f(i, j) * (1 - k(u)) + f(i + 1, j) * k(u)) * (1 - k(v)) + (f(i, j + 1) * (1 - k(u)) + f(i + 1, j + 1) * k(u)) * k(v); };
+    const rock = M.patch(new THREE.MeshStandardMaterial({ roughness: 1 }), { key: 'karst', map: 'float st=vns(vec2(vWP.x*.05+vWP.z*.04,vWP.y*.012)),fr=vns(vWP.xz*.03+vWP.y*.02); float gv=smoothstep(.42,.72,normalize(vWN).y+fr*.35-.12); diffuseColor.rgb=mix(vec3(.50,.47,.42)*(.55+.7*st),vec3(.075,.13,.05)*(.6+.9*fr),gv);' }), parts = [];
+    for (let i = 0; i < 46; i++) {
+      const a = (i / 46) * 6.283 + r() * 0.12, D = 1500 + r() * 1300, R = 120 + r() * 190, H = 110 + r() * 210, g = new THREE.CylinderGeometry(0.3, 1, 1, 30, 14, false).translate(0, 0.5, 0), p = g.attributes.position;
+      for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), b = Math.atan2(z, x), w = 0.72 + 0.55 * N(Math.cos(b) * 2.2 + i * 9, Math.sin(b) * 2.2 + y * 2.5), top = 0.7 + 0.5 * N(Math.cos(b) * 1.4 + i, Math.sin(b) * 1.4 + 7), bulge = 1 + Math.sin(Math.min(1, y) * Math.PI) * 0.55; p.setXYZ(k, x * R * w * bulge, y * H * (y > 0.7 ? top : 1), z * R * w * bulge); }
+      g.computeVertexNormals(); parts.push(g.translate(cx + Math.cos(a) * D, -4, cz + Math.sin(a) * D));
+    }
+    this.mesh(mergeGeometries(parts), rock);
   }
   // textured scans: only the ones near the player are submitted
   nearSet(node, max = 60) {
@@ -518,436 +484,6 @@ export class World {
     const s = { prims, items: [], max };
     this.near.push(s);
     return s;
-  }
-  props(A) {
-    const P_ = A.props,
-      pn = (n) => P_.getObjectByName(n),
-      S = (this.sets = {});
-    for (const n of ['hydrant', 'trashcan', 'utilbox', 'trashbag', 'barrier', 'bench']) S[n] = this.nearSet(pn(n));
-    // painted props share one batched material using vertex colours; alpha-less emissive bulbs are separate
-    const pm = M.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.35 }), { key: 'prop' }),
-      PB = (this.PB = new Batch(pm));
-    this.batches.push(PB);
-    const BB = (this.BB = new Batch(
-      M.patch(new THREE.MeshStandardMaterial({ color: 0xd8d2c4 }), {
-        key: 'bulb',
-        emis: 'totalEmissiveRadiance+=vec3(1.,.72,.42)*uNight*7.;',
-      }),
-      false,
-    ));
-    this.batches.push(BB);
-    const col = {
-        pole: [0.2, 0.21, 0.22],
-        darkpaint: [0.025, 0.028, 0.028],
-        sigyellow: [0.5, 0.34, 0.03],
-        shelter: [0.35, 0.42, 0.45],
-        cone: [0.8, 0.15, 0.02],
-        conew: [0.8, 0.8, 0.8],
-      },
-      gid = {};
-    this.lens = {};
-    for (const n of ['lamp', 'signal', 'busstop', 'bollard', 'cone']) {
-      const parts = [],
-        o0 = pn(n);
-      (o0.isMesh ? [o0] : o0.children).forEach((o) => {
-        const mn = o.material.name,
-          g = norm(o.geometry);
-        if (mn === 'bulb') {
-          gid.bulb = BB.geo(g);
-          return;
-        }
-        if (mn.startsWith('sig_')) {
-          this.lens[mn[4]] = o.geometry;
-          return;
-        }
-        const c = col[mn] || [0.5, 0.5, 0.5],
-          a = g.attributes.color;
-        for (let i = 0; i < a.count; i++) a.setXYZ(i, ...c);
-        parts.push(g);
-      });
-      const mg = mergeGeometries(parts);
-      gid[n] = PB.geo(mg);
-      this[n + 'G'] = mg;
-    }
-    // street clutter built from simple parts
-    const part = (g, c, x = 0, y = 0, z = 0, ry = 0) => {
-        g = norm(g.rotateY(ry).translate(x, y, z));
-        const k = g.attributes.color;
-        for (let i = 0; i < k.count; i++) k.setXYZ(i, ...c);
-        return g;
-      },
-      box = (w, hh, d, c, ...a) => part(new THREE.BoxGeometry(w, hh, d), c, ...a),
-      cyl = (r0, r1, hh, c, x, y, z, n = 12) => part(new THREE.CylinderGeometry(r0, r1, hh, n), c, x, y, z),
-      mk = (l) => {
-        const g = mergeGeometries(l);
-        return { g, id: PB.geo(g) };
-      };
-    const DK = [0.03, 0.032, 0.034],
-      WD = [0.3, 0.17, 0.08],
-      chair = (x, z, a) => {
-        const f = [Math.sin(a), Math.cos(a)];
-        return [
-          box(0.42, 0.035, 0.42, WD, x, 0.45, z, a),
-          box(0.42, 0.34, 0.03, WD, x - f[0] * 0.2, 0.74, z - f[1] * 0.2, a),
-          ...[
-            [-1, -1],
-            [1, -1],
-            [-1, 1],
-            [1, 1],
-          ].map(([u, v]) =>
-            box(
-              0.025,
-              v < 0 ? 0.9 : 0.45,
-              0.025,
-              DK,
-              x + (u * f[1] + v * f[0]) * 0.19,
-              v < 0 ? 0.45 : 0.225,
-              z + (-u * f[0] + v * f[1]) * 0.19,
-            ),
-          ),
-        ];
-      };
-    const cafe = [
-      [0.62, 0.06, 0.05],
-      [0.05, 0.22, 0.17],
-      [0.62, 0.55, 0.42],
-    ].map((c) =>
-      mk([
-        cyl(0.38, 0.38, 0.03, [0.5, 0.5, 0.5], 0, 0.73, 0, 18),
-        cyl(0.025, 0.025, 2.35, DK, 0, 1.17, 0, 8),
-        cyl(0.24, 0.26, 0.05, DK, 0, 0.025, 0),
-        part(new THREE.ConeGeometry(1.25, 0.42, 8), c, 0, 2.28, 0),
-        cyl(
-          1.25,
-          1.25,
-          0.13,
-          c.map((v) => v * 0.8),
-          0,
-          2.02,
-          0,
-          8,
-        ),
-        ...chair(-0.68, 0.05, Math.PI / 2),
-        ...chair(0.68, -0.05, -Math.PI / 2),
-      ]),
-    );
-    const news = [
-      [0.05, 0.13, 0.42],
-      [0.55, 0.04, 0.03],
-      [0.55, 0.38, 0.04],
-    ].map((c) =>
-      mk([
-        box(0.46, 0.75, 0.4, c, 0, 0.72, 0),
-        box(0.36, 0.34, 0.02, [0.02, 0.025, 0.03], 0, 0.84, 0.2),
-        box(0.3, 0.2, 0.012, [0.7, 0.69, 0.64], 0, 0.83, 0.215),
-        box(0.4, 0.35, 0.3, DK, 0, 0.17, 0),
-      ]),
-    );
-    const pr = rng(77),
-      planter = mk([
-        box(1.3, 0.5, 0.5, [0.16, 0.15, 0.14], 0, 0.25, 0),
-        ...Array.from({ length: 26 }, () => {
-          const g = new THREE.IcosahedronGeometry(0.1 + pr() * 0.1, 0);
-          return part(
-            g,
-            pr() < 0.16
-              ? [
-                  [0.55, 0.06, 0.12],
-                  [0.6, 0.35, 0.04],
-                  [0.5, 0.45, 0.5],
-                ][(pr() * 3) | 0]
-              : [0.03 + pr() * 0.03, 0.1 + pr() * 0.08, 0.02],
-            (pr() - 0.5) * 1.1,
-            0.55 + pr() * 0.22,
-            (pr() - 0.5) * 0.36,
-          );
-        }).map((g) => {
-          const n = g.attributes.position.count;
-          g.setIndex([...Array(n).keys()]);
-          return g;
-        }),
-      ]);
-    const board = mk([
-        box(0.06, 2.3, 0.06, DK, -0.62, 1.15, 0),
-        box(0.06, 2.3, 0.06, DK, 0.62, 1.15, 0),
-        box(1.3, 1.86, 0.09, DK, 0, 1.36, 0),
-      ]),
-      litter = [
-        [[0.6, 0.58, 0.52], 0.22, 0.16],
-        [[0.5, 0.1, 0.05], 0.09, 0.13],
-        [[0.55, 0.5, 0.4], 0.16, 0.22],
-        [[0.35, 0.2, 0.06], 0.1, 0.09],
-      ].map(([c, w, d]) => mk([box(w, 0.012, d, c, 0, 0.008, 0, 0.4)]));
-    const PM = new Batch(M.posterMaterial(), false);
-    this.batches.push(PM);
-    const post = Array.from({ length: 8 }, (_, i) => {
-      const f = (z) => {
-          const g = new THREE.PlaneGeometry(1.16, 1.72).translate(0, 1.36, z),
-            u = g.attributes.uv;
-          for (let k = 0; k < 4; k++) u.setXY(k, ((i % 4) + u.getX(k)) / 4, (1 - (i >> 2) + u.getY(k)) / 2);
-          return g;
-        },
-        b = f(0.05).rotateY(Math.PI);
-      return PM.geo(norm(mergeGeometries([f(0.05), b])));
-    });
-    const clutter = (o, x, z, yaw, kn, far = 130) => {
-      const e = PB.add(o.id, null, mtx(x, CURB, z, yaw), null, 1e9, far);
-      if (kn) this.addKnock({ ...kn, x, z, y: CURB, yaw, batch: [[PB, e]], geoM: [o.g, pm], kind: 'clutter' });
-    };
-    const add = (set, x, z, yaw, y = CURB, kn = null) => {
-      const e = { x, z, y, yaw, m: mtx(x, y, z, yaw) };
-      S[set].items.push(e);
-      if (kn) this.addKnock({ ...kn, x, z, y, yaw, kind: set, near: e, geo: S[set].prims });
-      return e;
-    };
-    const r = rng(9),
-      h = BLOCK / 2,
-      taken = (x, z) => this.pits.some((p) => Math.hypot(p[0] - x, p[1] - z) < 1.6),
-      KS = { r: 0.4, m: 14, hy: 0.45 };
-    for (let i = 0; i < N; i++)
-      for (let j = 0; j < N; j++) {
-        const cx = blockPos(i),
-          cz = blockPos(j),
-          k = blockKind(i, j);
-        [
-          [0, 1, 0],
-          [1, 0, Math.PI / 2],
-          [0, -1, Math.PI],
-          [-1, 0, -Math.PI / 2],
-        ].forEach(([nx, nz, yaw]) => {
-          // each kerb side: (nx,nz) points to the road
-          const at = (u, d) => [cx + nx * (h - d) + nz * u, cz + nz * (h - d) - nx * u];
-          for (const u of [-26, 26]) {
-            const [x, z] = at(u, 0.7),
-              m = mtx(x, CURB, z, yaw),
-              a = PB.add(gid.lamp, null, m, null, 1e9, 420),
-              b = BB.add(gid.bulb, null, m, null, 1e9, 420);
-            this.addKnock({
-              x,
-              z,
-              y: CURB,
-              yaw,
-              r: 0.3,
-              m: 120,
-              hy: 3.6,
-              min: 11,
-              batch: [
-                [PB, a],
-                [BB, b],
-              ],
-              geoM: [this.lampG, pm],
-              col: this.fixed(this.R.ColliderDesc.cylinder(3.5, 0.14).setTranslation(x, 3.6, z)),
-              kind: 'lamp',
-            });
-          }
-          const spot = (set, u, d, kn, y2 = 0) => {
-            const [x, z] = at(u, d);
-            if (!taken(x, z)) add(set, x, z, yaw + y2, CURB, kn);
-          };
-          if (r() < 0.6) spot('hydrant', 36 * (r() < 0.5 ? 1 : -1), 0.75, { ...KS, m: 40, water: 1 });
-          if (r() < 0.85) spot('trashcan', (r() - 0.5) * 60, 0.85, KS);
-          if (r() < 0.5) spot('trashcan', (r() - 0.5) * 60, 0.85, KS);
-          if (r() < 0.45) spot('bench', (r() - 0.5) * 50, 1.6, { ...KS, r: 0.9, m: 45 }, Math.PI);
-          if (r() < 0.4) spot('utilbox', (r() - 0.5) * 56, 4.4, { ...KS, m: 60 }, Math.PI);
-          for (let n = 0; n < 3; n++)
-            if (r() < 0.3) spot('trashbag', (r() - 0.5) * 60, 4.4 - r() * 0.4, { ...KS, m: 5, hy: 0.25 }, r() * 6);
-          {
-            const R = (this.cr ||= rng(4242)),
-              free = (u, d) => {
-                const [x, z] = at(u, d);
-                return !taken(x, z) && [x, z];
-              },
-              built = !['park', 'lot', 'stunt', 'plaza'].includes(k); // separate random stream: leaves the existing layout alone
-            if (built && R() < 0.5) {
-              const u0 = (R() - 0.5) * 44,
-                c = cafe[(R() * 3) | 0];
-              for (let n = 0; n < 2 + ((R() * 2) | 0); n++) {
-                const q = free(u0 + n * 2.7, 4.5);
-                if (q && Math.abs(u0 + n * 2.7) < 33)
-                  clutter(c, ...q, yaw, {
-                    r: 0.6,
-                    m: 16,
-                    hy: 0.5,
-                    seats: [
-                      [-0.66, 0.05, Math.PI / 2],
-                      [0.66, -0.05, -Math.PI / 2],
-                    ],
-                  });
-              }
-            }
-            if (built)
-              for (let n = 0; n < 2; n++)
-                if (R() < 0.4) {
-                  const q = free((R() - 0.5) * 62, 4.7);
-                  if (q) clutter(planter, ...q, yaw, { r: 0.6, m: 70, hy: 0.3 });
-                }
-            if (R() < 0.4) {
-              const u = (R() - 0.5) * 60;
-              for (let n = 0; n < 1 + ((R() * 3) | 0); n++) {
-                const q = free(u + n * 0.56, 0.8);
-                if (q) clutter(news[n % 3], ...q, yaw + Math.PI, { r: 0.3, m: 22, hy: 0.5 });
-              }
-            }
-            if (R() < 0.5) {
-              const q = free((R() - 0.5) * 56, 0.9);
-              if (q) {
-                const Y = yaw + Math.PI / 2;
-                clutter(board, ...q, Y, null, 170);
-                PM.add(post[(R() * 8) | 0], null, mtx(q[0], CURB, q[1], Y), null, 1e9, 170);
-                this.fixed(
-                  this.R.ColliderDesc.cuboid(Math.abs(nx) ? 0.65 : 0.1, 1.1, Math.abs(nx) ? 0.1 : 0.65).setTranslation(q[0], 1.2, q[1]),
-                );
-              }
-            }
-            for (let n = 0; n < 9; n++) {
-              const q = at((R() - 0.5) * 74, 0.25 + R() * R() * 4.6);
-              clutter(litter[(R() * 4) | 0], ...q, R() * 6, null, 45);
-            }
-          }
-          if (r() < 0.22 && k !== 'park') {
-            const [x, z] = at((r() - 0.5) * 30, 2.0);
-            PB.add(gid.busstop, null, mtx(x, CURB, z, yaw), null, 1e9, 200);
-            this.fixed(
-              this.R.ColliderDesc.cuboid(Math.abs(nx) ? 0.3 : 2, 1.3, Math.abs(nx) ? 2 : 0.3).setTranslation(
-                x - nx * 0.5,
-                1.4,
-                z - nz * 0.5,
-              ),
-            );
-          }
-        });
-        if (k === 'lot' || k === 'stunt')
-          for (let n = 0; n < 14; n++) {
-            const x = cx + (r() - 0.5) * 60,
-              z = cz + (r() - 0.5) * 60,
-              m = mtx(x, CURB, z, r() * 6),
-              e = PB.add(gid.cone, null, m, null, 1e9, 140);
-            this.addKnock({ x, z, y: CURB, yaw: 0, r: 0.3, m: 3, hy: 0.35, batch: [[PB, e]], geoM: [this.coneG, pm], kind: 'cone' });
-          }
-        if (k === 'plaza')
-          for (let a = 0; a < 12; a++)
-            add('bench', cx + Math.cos(a * 0.5236) * 14, cz + Math.sin(a * 0.5236) * 14, -a * 0.5236 - Math.PI / 2, CURB, {
-              ...KS,
-              r: 0.9,
-              m: 45,
-            });
-        if (k === 'park')
-          for (let a = 0; a < 8; a++)
-            add(
-              'bench',
-              cx + Math.cos(a * 0.785 + 0.39) * 21.6,
-              cz + Math.sin(a * 0.785 + 0.39) * 21.6,
-              -a * 0.785 - 0.39 - Math.PI / 2,
-              CURB,
-              { ...KS, r: 0.9, m: 45 },
-            );
-      }
-    // traffic signals, far right corner of each approach
-    const L = (this.lights = [0, 1].map(() => ({}))),
-      pos = [[], []];
-    for (let i = 0; i <= N; i++)
-      for (let j = 0; j <= N; j++)
-        DIRS.forEach((d, n) => {
-          const pi = i - d[0],
-            pj = j - d[1];
-          if (pi < 0 || pj < 0 || pi > N || pj > N) return;
-          const [rx, rz] = rightOf(d),
-            x = roadPos(i) + (rx + d[0]) * 9.75,
-            z = roadPos(j) + (rz + d[1]) * 9.75,
-            m = mtx(x, 0.1, z, Math.atan2(-d[0], -d[1]));
-          PB.add(gid.signal, null, m, null, 1e9, 260);
-          pos[n % 2].push(m);
-          this.fixed(this.R.ColliderDesc.cylinder(3, 0.15).setTranslation(x, 3, z));
-        });
-    const LC = { r: [1, 0.05, 0.03], a: [1, 0.5, 0.04], g: [0.05, 1, 0.35] };
-    pos.forEach((l, ax) => {
-      for (const c in LC) {
-        const m = new THREE.InstancedMesh(this.lens[c], new THREE.MeshBasicMaterial(), l.length);
-        l.forEach((q, n) => m.setMatrixAt(n, q));
-        m.computeBoundingSphere();
-        this.scene.add(m);
-        L[ax][c] = { m, c: LC[c] };
-      }
-    });
-    // plaza fountain-ish monument
-    const pc = [blockPos(4), blockPos(3)],
-      stone = M.patch(new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.8 }), {
-        key: 'stone',
-        map: 'diffuseColor.rgb*=.75+.4*vns(vWP.xz*2.+vWP.y);',
-      }),
-      pool = new THREE.Mesh(new THREE.CylinderGeometry(7, 7.2, 0.7, 40), stone),
-      wt = new THREE.Mesh(
-        new THREE.CircleGeometry(6.4, 40).rotateX(-Math.PI / 2),
-        new THREE.MeshStandardMaterial({ color: 0x12343a, roughness: 0.04 }),
-      ),
-      ob = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 1.1, 13, 4), stone);
-    pool.position.set(pc[0], 0.5, pc[1]);
-    wt.position.set(pc[0], 0.87, pc[1]);
-    ob.position.set(pc[0], 7, pc[1]);
-    [pool, wt, ob].forEach((o) => {
-      o.castShadow = o.receiveShadow = true;
-      this.scene.add(o);
-    });
-    this.fixed(this.R.ColliderDesc.cylinder(0.4, 7.1).setTranslation(pc[0], 0.45, pc[1]));
-    this.fixed(this.R.ColliderDesc.cylinder(6.5, 0.8).setTranslation(pc[0], 7, pc[1]));
-    this.fountains.push(
-      { x: pc[0] + 3, y: 0.9, z: pc[1] + 3, t: 1e9 },
-      { x: pc[0] - 3, y: 0.9, z: pc[1] - 3, t: 1e9 },
-      { x: pc[0] + 3, y: 0.9, z: pc[1] - 3, t: 1e9 },
-      { x: pc[0] - 3, y: 0.9, z: pc[1] + 3, t: 1e9 },
-    );
-    // spray particles
-    const n = 700,
-      g = new THREE.BufferGeometry();
-    this.sp = { n, p: new Float32Array(n * 3), v: new Float32Array(n * 3), l: new Float32Array(n), i: 0 };
-    g.setAttribute('position', new THREE.BufferAttribute(this.sp.p, 3));
-    this.sp.o = new THREE.Points(
-      g,
-      new THREE.PointsMaterial({ size: 0.16, color: 0xdfeef5, transparent: true, opacity: 0.55, depthWrite: false }),
-    );
-    this.sp.o.frustumCulled = false;
-    this.sp.p.fill(-50);
-    this.scene.add(this.sp.o);
-  }
-  ramps() {
-    const mat = M.patch(new THREE.MeshStandardMaterial({ color: 0xb8894a, roughness: 0.7 }), {
-      key: 'ramp',
-      map: 'diffuseColor.rgb*=.65+.5*vns(vWP.xz*vec2(6.,1.)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.7,.08,.05),step(.5,fract((vWP.x+vWP.z)*.35))*.55);',
-    });
-    const ramp = (x, z, yaw, L = 12, H = 3, W = 5) => {
-      const v = [
-          [-W / 2, 0, -L / 2],
-          [W / 2, 0, -L / 2],
-          [-W / 2, 0, L / 2],
-          [W / 2, 0, L / 2],
-          [-W / 2, H, L / 2],
-          [W / 2, H, L / 2],
-        ],
-        f = [0, 4, 5, 0, 5, 1, 2, 3, 5, 2, 5, 4, 0, 2, 4, 1, 5, 3],
-        q = [];
-      f.forEach((i) => q.push(...v[i]));
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(q, 3));
-      g.computeVertexNormals();
-      const m = new THREE.Mesh(g, mat);
-      m.position.set(x, CURB, z);
-      m.rotation.y = yaw;
-      m.castShadow = m.receiveShadow = true;
-      this.scene.add(m);
-      const s = Math.sin(yaw / 2),
-        c = Math.cos(yaw / 2);
-      this.fixed(
-        this.R.ColliderDesc.convexHull(new Float32Array(v.flat())).setTranslation(x, CURB, z).setRotation({ x: 0, y: s, z: 0, w: c }),
-      );
-    };
-    const [x, z] = [blockPos(5), blockPos(5)];
-    ramp(x - 22, z - 14, 0);
-    ramp(x - 22, z + 16, Math.PI);
-    ramp(x + 4, z, Math.PI / 2, 16, 4.6, 6);
-    ramp(x + 26, z - 20, 0, 9, 2.2);
-    ramp(blockPos(0), blockPos(1), 0, 14, 3.6);
-    ramp(blockPos(3), EDGE + 13, 0, 13, 3.4, 6);
-    ramp(blockPos(1) - 20, EDGE + 13, 0, 13, 3.4, 6);
   }
   key(x, z) {
     return Math.floor(x / 16) + ',' + Math.floor(z / 16);
@@ -1046,19 +582,16 @@ export class World {
     f.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const b of this.batches) b.cull(cam.position, f.planes, shR);
   }
-  green(axis) {
-    const t = this.t % 32;
-    return axis === 0 ? (t < 12 ? 'g' : t < 15 ? 'a' : 'r') : t >= 16 && t < 28 ? 'g' : t >= 28 && t < 31 ? 'a' : 'r';
-  }
   update(dt, pos) {
     this.t += dt;
-    for (let a = 0; a < 2; a++) {
-      const g = this.green(a);
-      for (const c in this.lights[a]) {
-        const o = this.lights[a][c],
-          k = c === g ? 3.2 : 0.06;
-        o.m.material.color.setRGB(o.c[0] * k, o.c[1] * k, o.c[2] * k);
-      }
+    if ((this.st = (this.st || 0) - dt) <= 0) {
+      this.st = 0.2;
+      const C = { r: [3.2, 0.16, 0.1], a: [3.2, 1.6, 0.13], g: [0.16, 3.2, 1.1] }, c = (this._c ||= new THREE.Color());
+      this.sig.forEach((q, i) => {
+        const on = city.light(q.a, this.t);
+        for (const k in C) this.sigM[k].setColorAt(i, c.setRGB(...C[k]).multiplyScalar(k === on ? 1 : 0.02));
+      });
+      for (const k in C) this.sigM[k].instanceColor.needsUpdate = true;
     }
     this.lt = (this.lt || 0) - dt;
     if (this.lt <= 0 || this.dirty) {
