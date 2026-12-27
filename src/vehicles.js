@@ -513,7 +513,7 @@ export class Traffic {
                 ? 'taxi'
                 : r < 0.96
                   ? 'coupe'
-                  : ['concept', 'offroad', 'hypercar'][Math.floor(Math.random() * 4)];
+                  : ['concept', 'offroad', 'hypercar'][Math.floor(Math.random() * 3)];
   }
   parkedUpdate() {
     // the same cars always stand in the same bays

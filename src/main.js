@@ -1008,6 +1008,7 @@ class Game {
     }
   }
 }
+Object.defineProperty(window, 'CITY', { get: () => city }); // for the tests
 const G = (window.G = new Game());
 G.load((f, t) => {
   $('#bar i').style.width = f * 100 + '%';

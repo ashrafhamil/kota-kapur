@@ -158,7 +158,7 @@ const sign = (text, bg, fg) =>
     g.font = '700 74px "Segoe UI", Arial';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(text, w / 2, h / 2 + 4);
+    g.fillText(text, w / 2, h / 2 + 4, w - 50);
   });
 const wood = (c) =>
   paint(512, 128, (g, w, h) => {
