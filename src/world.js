@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { city, CURB, WATER, BED, rng } from './city.js';
 import * as M from './materials.js';
+import { CityLight } from './bake.js';
 import { Mesher, building, facadeMaterial, signMaterial } from './facades.js';
 const V3 = THREE.Vector3,
   _m = new THREE.Matrix4(),
@@ -49,17 +50,17 @@ class Batch {
       return m;
     });
   }
-  cull(cam, planes, shR) {
+  cull(cam, planes, shR, far = 1) {
     for (const m of this.ims) m.count = 0;
     const cx = cam.x,
       cz = cam.z;
     for (const e of this.inst) {
       if (e.dead) continue;
-      const d = Math.hypot(e.x - cx, e.z - cz);
+      const d = Math.hypot(e.x - cx, e.z - cz) / far;
       if (d > e.maxD) continue;
       const c = e.c,
         r = e.r + 5;
-      let vis = this.shadow && d < shR + e.r;
+      let vis = this.shadow && d * far < shR + e.r;
       if (!vis) {
         vis = true;
         for (const p of planes)
@@ -115,6 +116,26 @@ const norm = (g) => {
   o.setIndex(g.index);
   return o;
 };
+// flat quads just above the road, for wear and decals
+const flatQuads = () => {
+  const p = [], uv = [], ix = [];
+  return {
+    // four corners on the map; u runs from the first edge to the opposite one, v along it
+    quad(a, b, c, d, u0, u1, v0, v1) {
+      const k = p.length / 3;
+      for (const q of [a, b, c, d]) p.push(q[0], 0.011, q[1]);
+      uv.push(u0, v0, u0, v1, u1, v1, u1, v0);
+      (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0 ? ix.push(k, k + 2, k + 1, k, k + 3, k + 2) : ix.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    },
+    geometry() {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(ix);
+      return g;
+    },
+  };
+};
 const STATION = { x: -567, z: -72, yaw: 1.16 };
 const CH = 160; // size of one square of merged city geometry
 export class World {
@@ -142,6 +163,22 @@ export class World {
     this.landmarks();
     this.beyond();
     for (const b of this.batches) b.build(this.scene);
+    this.lighting();
+  }
+  // ----- lamp pools, sky openness and long sun shadows for the whole map -----
+  lighting() {
+    const crowns = this.batches.filter((b) => b.mat.customProgramCacheKey?.() === 'leaf').flatMap((b) => b.inst.filter((e) => e.r > 1.2).map((e) => ({ x: e.c.x, z: e.c.z, y: e.c.y, r: e.r * 0.8 })));
+    this.light = new CityLight(this.lamps, crowns);
+    M.setCityLight(this.light, city.box);
+    // a soft halo round every lamp head
+    const p = [], c = [];
+    for (const l of this.lamps) p.push(l.x + Math.sin(l.yaw) * 1.7, CURB + 6.85, l.z + Math.cos(l.yaw) * 1.7), c.push(...(l.led ? [0.8, 0.9, 1] : [1, 0.62, 0.3]));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    const o = (this.halos = new THREE.Points(g, M.haloMaterial()));
+    o.frustumCulled = false;
+    this.scene.add(o);
   }
   // ----- flat surfaces -----
   surfaces() {
@@ -160,7 +197,7 @@ export class World {
       g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
       g.setIndex(ix);
-      if (mat) this.mesh(g, mat);
+      if (mat) this.mesh(g, mat).renderOrder = 1; // after the buildings, which hide most of it
       if (y > BED + 0.1) {
         const k = all.p.length / 3;
         for (const v of p) all.p.push(v);
@@ -173,6 +210,7 @@ export class World {
     sheet(city.ground, CURB, M.yardMaterial('yard'));
     sheet(city.green, CURB, M.yardMaterial('green'));
     const { x0, x1, z0, z1 } = city.box, w = this.mesh(new THREE.PlaneGeometry(x1 - x0 + 2400, z1 - z0 + 2400).rotateX(-Math.PI / 2), M.waterMaterial());
+    w.renderOrder = 1;
     w.position.set((x0 + x1) / 2, WATER, (z0 + z1) / 2);
     this.fixed(this.R.ColliderDesc.cuboid((x1 - x0) / 2, 1, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, BED - 1, (z0 + z1) / 2));
     this.fixed(this.R.ColliderDesc.trimesh(new Float32Array(all.p), new Uint32Array(all.i)));
@@ -182,6 +220,7 @@ export class World {
   }
   // kerb faces, river walls and parapets
   banks() {
+    this.wear = flatQuads();
     const kerb = new Mesher(), wall = new Mesher(), phys = { p: [], i: [] }, W = [1, 1, 1];
     const each = (list, f) => list.forEach((e) => [e.o, ...e.h].forEach((r) => r.forEach((a, i) => {
       const b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -192,7 +231,15 @@ export class World {
       const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       if (side(m, nx, nz, 0.8) === 3) return;
       // seen from the road, so the face points back at it
-      kerb.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], CURB, b[1]], [a[0], CURB, a[1]], [-nx, 0, -nz], L / 2, 0.1, 18, W);
+      // main roads have the black and white painted kerb; the rest is bare concrete with a stone edge on top
+      const main = city.nearest(m[0], m[1], 14)?.e.r, n = main ? Math.max(1, Math.round(L / 1.2)) : 1, y = CURB + 0.004;
+      for (let k = 0; k < n; k++) {
+        const s = k / n, t = (k + 1) / n, A = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s], B = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], c = main ? (Math.floor((A[0] + A[1]) / 1.2 + k) % 2 ? [0.16, 0.16, 0.16] : [1.75, 1.74, 1.68]) : [1.05, 1.04, 1], l = L / n;
+        kerb.quad([A[0], 0, A[1]], [B[0], 0, B[1]], [B[0], y, B[1]], [A[0], y, A[1]], [-nx, 0, -nz], l / 2, 0.1, 18, c);
+        kerb.quad([A[0], y, A[1]], [B[0], y, B[1]], [B[0] + nx * 0.16, y, B[1] + nz * 0.16], [A[0] + nx * 0.16, y, A[1] + nz * 0.16], [0, 1, 0], l / 2, 0.1, 18, c);
+      }
+      // grime along the gutter
+      this.wear.quad([a[0], a[1]], [b[0], b[1]], [b[0] - nx * 0.95, b[1] - nz * 0.95], [a[0] - nx * 0.95, a[1] - nz * 0.95], 0.504, 0.996, (a[0] + a[1]) / 9, (a[0] + a[1] + L) / 9);
     });
     const bank = (a, b, L, nx, nz) => {
       const n = Math.max(1, Math.round(L / 6));
@@ -257,6 +304,50 @@ export class World {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     g.setIndex(ix);
     this.mesh(g, M.paintMaterial());
+    this.decals();
+  }
+  // ----- what traffic and years leave on a road: wheel tracks, oil, covers, drains, cracks and repairs -----
+  decals() {
+    const W = this.wear, D = flatQuads(), r = rng(311), out = (o, g) => { o.renderOrder = g; o.receiveShadow = false; };
+    // cell n of the sheet, centred at x,z, turned so its long side runs along f
+    const put = (n, x, z, fx, fz, w, l) => {
+      const a = w / 2, b = l / 2, P = (i, j) => [x + fz * i * a + fx * j * b, z - fx * i * a + fz * j * b], u = (n % 4) / 4, v = 1 - (n >> 2) / 4;
+      D.quad(P(-1, -1), P(-1, 1), P(1, 1), P(1, -1), u + 0.004, u + 0.246, v - 0.246, v - 0.004);
+    };
+    for (const e of city.edges) {
+      const H = e.w / 2;
+      for (const arc of [e.fw, e.bw]) {
+        if (!arc) continue;
+        for (let l = 0; l < arc.lanes; l++) {
+          const o = city.offset(arc, l), P = arc.path, w = Math.min(e.lw, 3.6) / 2, s0 = arc.t0 * 0.6, s1 = arc.len - arc.t1 * 0.6, cut = [s0, ...P.d.filter((d) => d > s0 + 0.3 && d < s1 - 0.3), s1];
+          for (let i = 1; i < cut.length; i++) {
+            const at = (s, k) => { const q = P.at(s, k); return [q.x, q.z]; }, a = cut[i - 1] + 0.01, b = cut[i] - 0.01;
+            if (b > a) W.quad(at(a, o + w), at(b, o + w), at(b, o - w), at(a, o - w), 0.004, 0.496, a / 13 + e.i * 0.37, b / 13 + e.i * 0.37);
+          }
+          // oil collects where cars wait
+          if (arc.sig) for (let k = 0; k < 4; k++) { const q = P.at(s1 - 5 - k * 6 - r() * 2, o + (r() - 0.5) * 0.7); put(4 + Math.floor(r() * 3), q.x, q.z, q.fx, q.fz, 1.3 + r(), 1.6 + r() * 1.6); }
+          for (let s = s0 + 3 + r() * 14; s < s1 - 3; s += 7 + r() * 17) {
+            const k = r(), side = (r() - 0.5) * e.lw, q = P.at(s, o + side * 0.7), c = (n, w, l, t = 0) => { const x = Math.cos(t), y = Math.sin(t); put(n, q.x, q.z, q.fx * x - q.fz * y, q.fz * x + q.fx * y, w, l); };
+            if (k < 0.12) c(r() < 0.6 ? 0 : 1, 0.98, 0.98);
+            else if (k < 0.17) c(2, 0.9, 1.1);
+            else if (k < 0.34) c(r() < 0.6 ? 8 : 9, 0.9 + r() * 1.5, 1.2 + r() * 5);
+            else if (k < 0.46) c(10, 1.5 + r() * 1.8, 1.8 + r() * 3);
+            else if (k < 0.62) c(11, 1.6, 3 + r() * 4, (r() - 0.5) * 0.8);
+            else if (k < 0.72) c(13, 1.4, 4 + r() * 5, r() < 0.4 ? 1.57 : 0.1);
+            else if (k < 0.82) c(4 + Math.floor(r() * 4), 0.8 + r() * 1.4, 0.8 + r() * 1.6);
+            else if (k < 0.87) c(12, 1.75, 5 + r() * 6, (r() - 0.5) * 0.12);
+            else if (k < 0.94) c(14, 1.8, 1.8, r() * 6);
+          }
+        }
+      }
+      // drains by the kerb, leaves in the gutter, oil under parked cars
+      for (const s of [1, -1]) if (city.walkable(e, s)) for (let q = e.ta + 5 + r() * 9; q < e.path.len - e.tb - 4; q += 9 + r() * 16) {
+        const k = r(), n = k < 0.4 ? 3 : k < 0.75 ? 15 : 4 + Math.floor(r() * 3), p = e.path.at(q, s * (H - (n === 3 ? 0.27 : n === 15 ? 0.6 : 1.2)));
+        n === 3 ? put(3, p.x, p.z, -p.fz, p.fx, 0.84, 0.62) : put(n, p.x, p.z, p.fx, p.fz, n === 15 ? 1.1 : 1.3, 1.3 + r());
+      }
+    }
+    const w = this.mesh(W.geometry(), M.wearMaterial('road_wear.webp', true)), d = this.mesh(D.geometry(), M.wearMaterial('road_marks.webp'));
+    out(w, 1), out(d, 1);
   }
   // ----- buildings, merged per square so whole squares can be skipped -----
   town() {
@@ -283,7 +374,7 @@ export class World {
       if (s.ix.length) this.mesh(s.geometry(), sm);
     }
   }
-  // ----- lamp posts, and the light they throw, baked into one small texture -----
+  // ----- lamp posts; lighting() bakes the light they throw. Main roads have white lamps, the others the old orange ones -----
   placeLamps() {
     for (const e of city.edges) {
       let n = 0;
@@ -292,19 +383,10 @@ export class World {
         for (const side of e.w > 13 ? [1, -1] : [sd]) {
           const q = e.path.at(s, side * (e.w / 2 + 0.45));
           if (city.surface(q.x, q.z) !== 2 || this.lamps.some((l) => Math.hypot(l.x - q.x, l.z - q.z) < 13)) continue;
-          this.lamps.push({ x: q.x, z: q.z, yaw: Math.atan2(-q.fz * side, q.fx * side) });
+          this.lamps.push({ x: q.x, z: q.z, yaw: Math.atan2(-q.fz * side, q.fx * side), led: !!e.r });
         }
       }
     }
-    const { x0, z0, x1, z1 } = city.box, k = 3, W = Math.ceil((x1 - x0) / k), H = Math.ceil((z1 - z0) / k), d = new Uint8Array(W * H);
-    for (const l of this.lamps) {
-      const lx = l.x + Math.sin(l.yaw) * 1.8 - x0, lz = l.z + Math.cos(l.yaw) * 1.8 - z0;
-      for (let j = Math.max(0, Math.floor((lz - 24) / k)); j < Math.min(H, (lz + 24) / k); j++) for (let i = Math.max(0, Math.floor((lx - 24) / k)); i < Math.min(W, (lx + 24) / k); i++) {
-        const r2 = ((i + 0.5) * k - lx) ** 2 + ((j + 0.5) * k - lz) ** 2;
-        d[j * W + i] = Math.min(255, d[j * W + i] + 190 / (1 + r2 * 0.028) - 9);
-      }
-    }
-    M.setLampMap(d, W, H, city.box);
   }
   props(A) {
     const pn = (n) => A.props.getObjectByName(n), S = (this.sets = {});
@@ -624,11 +706,11 @@ export class World {
     this.phys.removeRigidBody(d.b);
     this.debris.splice(i, 1);
   }
-  cull(cam, shR) {
+  cull(cam, shR, far) {
     if ((this.cf = (this.cf || 0) + 1) % 2) return;
     const f = (this._fr ||= new THREE.Frustum());
     f.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    for (const b of this.batches) b.cull(cam.position, f.planes, shR);
+    for (const b of this.batches) b.cull(cam.position, f.planes, shR, far);
   }
   update(dt, pos) {
     this.t += dt;

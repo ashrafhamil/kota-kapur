@@ -1,10 +1,6 @@
 import * as THREE from 'three';
 import R from '@dimforge/rapier3d-compat';
 import { loadModel } from './assets.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { World } from './world.js';
 import { SkySystem } from './sky.js';
 import { Traffic, Vehicle, prepModel } from './vehicles.js';
@@ -20,7 +16,7 @@ import { Story } from './story.js';
 import { Robbery } from './rob.js';
 import { Pad } from './pad.js';
 import { Settings } from './settings.js';
-import { FINAL } from './final.js';
+import { Post } from './final.js';
 import { U, tex, aniso } from './materials.js';
 import { city, setCity, CURB, WATER } from './city.js';
 import { placeShops, shop } from './spots.js';
@@ -29,12 +25,16 @@ const $ = (s) => document.querySelector(s),
   clamp = THREE.MathUtils.clamp,
   damp = THREE.MathUtils.damp,
   QS = new URLSearchParams(location.search);
+// hq: 1 adds contact shading and screen reflections, 2 is for strong graphics cards. far stretches the detail distances.
 const Q = {
-  low: { scale: 0.62, shadow: 1024, shadowR: 60, traffic: 8, peds: 12, parked: 10, carHi: 16, bloom: false },
-  medium: { scale: 0.8, shadow: 2048, shadowR: 85, traffic: 12, peds: 22, parked: 16, carHi: 26, bloom: true },
-  high: { scale: 1, shadow: 3072, shadowR: 110, traffic: 18, peds: 34, parked: 24, carHi: 42, bloom: true },
+  low: { hq: 0, scale: 0.6, shadow: 1024, shadowR: 42, traffic: 8, peds: 12, parked: 10, carHi: 16, bloom: false, far: 1 },
+  medium: { hq: 0, scale: 0.74, shadow: 1536, shadowR: 55, traffic: 12, peds: 22, parked: 16, carHi: 26, bloom: true, far: 1 },
+  high: { hq: 1, scale: 1, shadow: 3072, shadowR: 95, traffic: 18, peds: 34, parked: 24, carHi: 42, bloom: true, far: 1.3 },
+  ultra: { hq: 2, scale: 1, shadow: 4096, shadowR: 130, traffic: 24, peds: 46, parked: 32, carHi: 80, bloom: true, far: 2, msaa: 4 },
 };
-const qn = QS.get('q') || localStorage.getItem('kk_q') || 'medium';
+const pick = QS.get('q') || localStorage.getItem('kk_q'),
+  qn = Object.hasOwn(Q, pick) ? pick : 'medium';
+U.hq.value = Q[qn].hq;
 class Input {
   constructor(map) {
     this.d = {};
@@ -94,6 +94,7 @@ class Game {
   constructor() {
     this.R = R;
     this.q = { ...Q[qn] };
+    this.qn = qn;
     this.wanted = 0;
     this.money = +(localStorage.getItem('kk_money') || 500);
     this.focus = new V3();
@@ -119,7 +120,7 @@ class Game {
     r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.NoToneMapping;
     r.info.autoReset = false;
-    aniso.v = Math.min(qn === 'low' ? 2 : 6, r.capabilities.getMaxAnisotropy());
+    aniso.v = Math.min({ low: 2, medium: 4, high: 8, ultra: 16 }[qn], r.capabilities.getMaxAnisotropy());
     this.scene = new THREE.Scene();
     this.cam = new THREE.PerspectiveCamera(62, 1, 0.12, 9500);
     this.phys = new R.World({ x: 0, y: -14, z: 0 });
@@ -175,6 +176,7 @@ class Game {
     this.world = new World(this.scene, R, this.phys);
     await this.world.build(A);
     this.sky = new SkySystem(this.scene, r, this.q);
+    this.sky.city = this.world.light;
     if (QS.get('h')) this.sky.hour = +QS.get('h');
     if (QS.get('rain')) {
       this.sky.rain = this.sky.rainTarget = 1;
@@ -224,16 +226,8 @@ class Game {
     this.blob.frustumCulled = false;
     this.scene.add(this.blob);
     this.fx();
-    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }));
-    this.composer.addPass(new RenderPass(this.scene, this.cam));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.2, 0.45, 2.9);
-    this.bloom.enabled = this.q.bloom;
-    // half the usual size: the glow is soft anyway and it costs a sixth of the frame otherwise
-    const size = this.bloom.setSize.bind(this.bloom);
-    this.bloom.setSize = (w, h) => size(Math.round(w / 2), Math.round(h / 2));
-    this.composer.addPass(this.bloom);
-    this.final = new ShaderPass(FINAL);
-    this.composer.addPass(this.final);
+    this.composer = this.final = new Post(r, this.scene, this.cam, this.q);
+    this.bloom = this.final.bloom;
     this.rs = this.q.scale;
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -334,10 +328,7 @@ class Game {
       k = this.rs;
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
-    this.renderer.setSize(Math.round(w * k), Math.round(h * k), false);
-    this.composer.setPixelRatio(1);
-    this.composer.setSize(Math.round(w * k), Math.round(h * k));
-    this.final.uniforms.res.value.set(w * k, h * k);
+    this.final.setSize(w, h, k);
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
   }
@@ -985,7 +976,7 @@ class Game {
     this.blob.instanceMatrix.needsUpdate = true;
     this.final.uniforms.exposure.value = damp(
       this.final.uniforms.exposure.value,
-      0.74 + N_ * 0.5 + (1 - this.sky.day) * 0.25,
+      this.places.in ? 0.9 : 0.62 + N_ * 0.95 + (1 - this.sky.day) * 0.25 + this.sky.rain * this.sky.day * 0.45,
       first ? 99 : 1.5,
       dt,
     );
@@ -993,7 +984,7 @@ class Game {
     this.audio.frame(this, dt);
     this.hud.frame(dt);
     this.cam.matrixWorldInverse.copy(this.cam.matrixWorld).invert();
-    this.world.cull(this.cam, this.q.shadowR * 0.8);
+    this.world.cull(this.cam, this.q.shadowR * 0.95, this.q.far);
     this.renderer.info.reset();
     this.composer.render(dt);
     I.end();
