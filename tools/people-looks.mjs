@@ -17,9 +17,11 @@ const flowers = (d, i, o) => {
   o.paint(d, i, (x) => x * (1 + 1.3 * k));
 };
 const plain = (l) => (d, i, o) => { if (o.skin < 0.5 && o.slot === 1) { const L = o.lum(d, i); o.paint(d, i, (x) => o.mix(x, L * l, 0.92)); } };
+// a plain shirt front: the printed picture gives way to the colour of the cloth around it
+const bare = (d, i, o) => { if (o.slot !== 1 || o.skin > 0.3 || o.z < 0) return; const k = o.ss(0, 0.04, o.z) * (0.85 + 0.15 * o.hash(i, 3)); o.paint(d, i, (x, e) => o.mix(x, [0.0125, 0.0125, 0.0165][e] * (0.75 + 0.5 * o.hash(i, 7)), k)); };
 export const LOOKS = {
   // names the wardrobe and the story already use
-  Male_Adult_09: { body: 'Male_Adult_09', size: 1536, arms: 1, tone: 'kuning', q: 88 },
+  Male_Adult_09: { body: 'Male_Adult_09', size: 1536, arms: 1, tone: 'kuning', q: 88, cloth: bare },
   Male_Adult_01: { body: 'Male_Adult_01', head: 'Male_Adult_10', arms: 1, legs: 1, tone: 'kuning' },
   Male_Adult_05: { body: 'Male_Adult_17', tone: 'tan', cap: 1, patch: [[0.518, 0.496, 0.565, 0.52, 0, 0.042]] },
   Female_Adult_01: { body: 'Female_Adult_03', arms: 1, chest: 1, feet: 1, tone: 'light' },
@@ -41,8 +43,8 @@ export const LOOKS = {
   Bunga: { body: 'Female_Adult_06', face: 'Female_Adult_11', scarf: 1, robe: 1, feet: 1, tone: 'kuning', drop: ['opacity'], cloth: flowers },
   Tudung: { body: 'Female_Adult_09', head: 'Female_Adult_06', face: 'Business_Female_03', scarf: 1, feet: 1, tone: 'sawo', drop: ['opacity'] },
   Kurti: { body: 'Female_Adult_06', head: 'Business_Female_01', shawl: 1, robe: 1, feet: 1, tone: 'dark', cloth: flowers },
-  TeeF: { body: 'Female_Adult_17', head: 'Sports_Female_02', arms: 1, chest: 1, feet: 1, tone: 'light', cloth: plain(1.2) },
-  Aunty: { body: 'Female_Adult_01', head: 'Business_Female_03', arms: 1, chest: 1, tone: 'kuning', grey: 0.25 },
+  TeeF: { tuck: 0.002, body: 'Female_Adult_17', head: 'Sports_Female_02', arms: 1, chest: 1, feet: 1, tone: 'light', cloth: plain(1.2) },
+  Aunty: { tuck: 0.002, body: 'Female_Adult_01', head: 'Business_Female_03', arms: 1, chest: 1, tone: 'kuning', grey: 0.25 },
   Skirt: { body: 'Female_Adult_02', head: 'Female_Adult_11', legs: 1, feet: 1, tone: 'sawo' },
   Chef_Female_01: { body: 'Chef_Female_01', arms: 1, tone: 'light', cap: 1 },
   // police: no real force's flag, crest or lettering
