@@ -1,5 +1,6 @@
 // Starts Chrome for the tests. CHROME=/path uses another Chromium build; SOFTWARE=1 is for machines without a graphics card.
 import P from 'puppeteer-core';
+import { lock, free } from './lock.mjs';
 export const software = !!process.env.SOFTWARE;
 // time limits, stretched where drawing is done by the processor
 export const T = ms => software ? ms * 4 : ms;
@@ -8,8 +9,11 @@ const GPU = software ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'
 // without a graphics card, drawing is skipped unless the test asks for it: the game itself runs the same, twice as fast
 const noDraw = () => { let g; Object.defineProperty(window, 'G', { configurable: true, get: () => g, set: v => { g = v; let c; Object.defineProperty(v, 'composer', { get: () => c, set: x => { c = x; x.render = () => { }; } }); } }); };
 export async function launch({ args = [], draw = false, ...o } = {}) {
+  await lock();
+  // no address given: serve this checkout ourselves, only for as long as the browser is open
+  let web; if (!process.env.URL) { const { createServer } = await import('vite'); web = await createServer({ logLevel: 'error', server: { port: 5200 + Math.floor(Math.random() * 700), hmr: false, watch: null } }); await web.listen(); process.env.URL = web.resolvedUrls.local[0]; }
   const b = await P.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), headless: true, protocolTimeout: T(180000), args: [...GPU, '--ignore-gpu-blocklist', '--mute-audio', ...args], ...o });
-  const open = b.newPage.bind(b); b.newPage = async () => { const p = await open(); p.setDefaultNavigationTimeout(T(30000)); if (software && !draw) await p.evaluateOnNewDocument(noDraw); return p; }; return b;
+  const open = b.newPage.bind(b); b.newPage = async () => { const p = await open(); p.setDefaultNavigationTimeout(T(30000)); if (software && !draw) await p.evaluateOnNewDocument(noDraw); return p; }; const close = b.close.bind(b); b.close = async () => { await close().catch(() => { }); await web?.close(); free(); }; return b;
 }
 // Draws the first frame, so broken shaders still show up, then skips the rest.
 export const drawOnce = p => software && p.evaluateOnNewDocument(() => { const i = setInterval(() => { if (window.READY && window.G?.composer) { G.composer.render = () => { }; clearInterval(i); } }, 5); });
