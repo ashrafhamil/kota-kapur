@@ -78,6 +78,10 @@ export class Audio {
     this.radioG = c.createGain();
     this.radioG.gain.value = 0;
     this.radioG.connect(m);
+    this.scoreG = c.createGain();
+    this.scoreG.gain.value = 0;
+    this.scoreG.connect(m);
+    this.sb = this.sn = 0;
     this.station = 1;
     this.beat = 0;
     this.next = 0;
@@ -200,6 +204,63 @@ export class Audio {
   blip(f = 660) {
     this.tone(f, f, 0.1, 'sine', 0.14);
   }
+  // ----- missions -----
+  sting() {
+    if (this.on) [147, 175, 220].forEach((f, i) => this.tone(f, f * 0.98, 0.9, 'sawtooth', 0.07, this.c.currentTime + i * 0.05));
+  }
+  shutter() {
+    this.noise(0.04, 4200, 'highpass', 0.4);
+    if (this.on) setTimeout(() => this.noise(0.05, 2600, 'highpass', 0.3), 70);
+  }
+  click() {
+    this.noise(0.03, 3000, 'bandpass', 0.6);
+    this.tone(1300, 700, 0.05, 'square', 0.1);
+  }
+  alarm() {
+    if (this.on) for (let i = 0; i < 10; i++) this.tone(i % 2 ? 740 : 988, i % 2 ? 740 : 988, 0.17, 'square', 0.06, this.c.currentTime + i * 0.18);
+  }
+  phone() {
+    if (this.on) [1319, 1568, 1319, 1568].forEach((f, i) => this.tone(f, f, 0.09, 'sine', 0.13, this.c.currentTime + i * 0.11 + (i > 1 ? 0.12 : 0)));
+  }
+  thunder() {
+    this.noise(1.9, 210, 'lowpass', 1.1, 1.9);
+    this.noise(0.25, 1400, 'lowpass', 0.5, 0.25);
+  }
+  gas() {
+    if (!this.on || this.c.currentTime < (this.gasT || 0)) return;
+    this.gasT = this.c.currentTime + 0.09;
+    this.noise(0.16, 2300, 'bandpass', 0.22, 0.16);
+  }
+  // music for missions: drums and a driving bass in a chase, a slow pulse when you are hiding
+  score() {
+    const c = this.c,
+      fast = this.mood === 'kejar',
+      st = 15 / (fast ? 132 : 84),
+      hz = (n) => 440 * 2 ** ((n - 69) / 12),
+      out = this.scoreG;
+    if (this.sn < c.currentTime) this.sn = c.currentTime + 0.05;
+    while (this.sn < c.currentTime + 0.15) {
+      const b = this.sb++,
+        i = b % 16,
+        bar = Math.floor(b / 16) % 8,
+        r = [38, 38, 41, 36, 38, 38, 43, 45][bar],
+        t = this.sn;
+      if (fast) {
+        if (i % 4 === 0 || i === 14) this.tone(140, 40, 0.2, 'sine', 0.6, t, out);
+        this.tone(hz(r), hz(r), st * 0.9, 'sawtooth', i % 4 === 0 ? 0.1 : 0.06, t, out);
+        if (i % 8 === 4) this.tone(260, 120, 0.13, 'square', 0.12, t, out);
+        if (i % 2) this.tone(6200, 5200, 0.03, 'square', 0.018, t, out);
+        if (bar % 4 === 3 && i >= 8) this.tone(hz(r + 24 + (i % 4) * 3), hz(r + 24 + (i % 4) * 3), st * 1.4, 'triangle', 0.06, t, out);
+        if (i === 0 && bar % 2 === 0) [12, 19, 24].forEach((k) => this.tone(hz(r + k), hz(r + k), st * 24, 'triangle', 0.05, t, out));
+      } else {
+        if (i === 0 || i === 3) this.tone(82, 38, 0.3, 'sine', i ? 0.25 : 0.42, t, out);
+        if (i === 0) [12, 15, 22].forEach((k) => this.tone(hz(r + k), hz(r + k), st * 15, 'sine', 0.05, t, out));
+        if (i % 4 === 2) this.tone(5200, 4000, 0.03, 'square', 0.01, t, out);
+        if (i === 10 && bar % 2) this.tone(hz(r + 36), hz(r + 35), st * 5, 'triangle', 0.045, t, out);
+      }
+      this.sn += st;
+    }
+  }
   horn(v, own) {
     if (!this.on) return;
     const g = own ? 0.16 : 0.07;
@@ -268,8 +329,10 @@ export class Audio {
     const t = this.c.currentTime;
     this.set(this.sir.o.frequency, 880 + 420 * Math.sin(t * (cop < 40 ? 13 : 3.2)), 0.01);
     this.set(this.sir.g.gain, cop < 160 ? 0.05 * (1 - cop / 160) : 0);
-    this.set(this.radioG.gain, v && this.station ? 0.5 : 0, 0.15);
-    if (v && this.station) this.radio();
+    this.set(this.radioG.gain, v && this.station && !this.mood ? 0.5 : 0, 0.15);
+    this.set(this.scoreG.gain, this.mood ? 0.42 : 0, 0.25);
+    if (this.mood) this.score();
+    else if (v && this.station) this.radio();
   }
   radio() {
     // tiny step sequencer with three stations

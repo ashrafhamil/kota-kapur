@@ -11,9 +11,12 @@ const V3 = THREE.Vector3,
   };
 const SAY = {
   bump: ['Oi, jalan tengok depan!', 'Hah, langgar orang pulak.', 'Slow sikit, bang.', 'Apa ni?'],
-  gun: ['Jangan tembak, bang!', 'Okey, okey! Sabar!', 'Ya Allah, tolong!'],
-  chat: ['Aku dah cakap dah hari tu.', 'Weh, tengok bola semalam?', 'Sewa naik lagi bulan ni.', 'Jom pekena white coffee.', 'Tauge ayam hujung sana tu, padu.', 'Betul ke? Takkanlah.', 'Esok pukul sembilan dah kena masuk kerja.', 'Panas betul hari ni.'],
-  phone: ['Ha, dah nak sampai.', 'Hello? Dengar tak?', 'Cakap kat dia aku lambat.', 'Nanti aku call balik.'],
+  gun: ['Jangan tembak, bang!', 'Okey, okey! Sabar!', 'Ya Allah, tolong!', 'Ambik dompet, tapi pulangkan IC!'],
+  spot: ['Siapa tu?', 'Oi! Buat apa kat sini?', 'Aku dengar sesuatu.', 'Kucing ke?'],
+  brave: ['Aku tekan loceng ni!', 'Kau tak nampak bersedia pun.', 'Dah, polis dah tahu.'],
+  more: ['Yang belakang tu pun nak?', 'Tolong, tinggalkan duit sewa.', 'Cepat sikit, saya nak tutup kedai.'],
+  chat: ['Aku dah cakap dah hari tu.', 'Weh, tengok bola semalam?', 'Sewa naik lagi bulan ni.', 'Jom pekena white coffee.', 'Tauge ayam hujung sana tu, padu.', 'Betul ke? Takkanlah.', 'Dengar cerita Rimau dah beli satu jalan tu.', 'Parking sejam, denda setahun.', 'Kopi Uncle Seng jugak yang paling kaw.', 'Esok pukul sembilan dah kena masuk kerja.', 'Panas betul hari ni.'],
+  phone: ['Ha, dah nak sampai.', 'Aku dah keluar rumah. Lima minit.', 'Tapau apa? Cakap cepat, bateri nak habis.', 'Hello? Dengar tak?', 'Cakap kat dia aku lambat.', 'Nanti aku call balik.'],
   argue: ['Tengok apa kau buat kat kereta aku!', 'Buta ke?', 'Kau bayar ni!', 'Siapa ajar kau bawa kereta?', 'Baru lepas cat tu!'],
   leave: ['Tak guna betul.', 'Dahlah, malas layan.', 'Pergi ambil lesen dulu!'],
   look: ['Weh, nampak tak tadi?', 'Call polis, cepat!', 'Semua okey ke?'],
@@ -35,7 +38,7 @@ export class Life {
   say(h, kind) {
     if (!this.G.near(h.pos, 16) || h.line) return;
     const e = document.createElement('div');
-    e.textContent = pick(SAY[kind]);
+    e.textContent = SAY[kind] ? pick(SAY[kind]) : kind;
     this.box.append(e);
     this.lines.push((h.line = { h, e, t: 2.6 }));
   }
