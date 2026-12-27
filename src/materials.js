@@ -189,7 +189,7 @@ export function pavingMaterial() {
 // back lanes, yards and car parks, grass, and the land past the edge of the map
 export function yardMaterial(kind) {
   const grass = kind === 'green' || kind === 'far',
-    lawn = `vec3 gt=texture2D(tG,vWP.xz*.21).rgb; float gl=dot(gt,vec3(.3,.6,.1)),gb=texture2D(tG,mat2(.8,.6,-.6,.8)*vWP.xz*.037).g; vec3 lawn=mix(vec3(.072,.125,.030),vec3(.165,.185,.062),smoothstep(.3,.75,b*.6+m*.4))*(.25+4.2*gl)*(.55+3.*gb); lawn=mix(lawn,gt,.22);`;
+    lawn = `vec3 gt=texture2D(tG,vWP.xz*.21).rgb; float gl=dot(gt,vec3(.3,.6,.1)),gb=texture2D(tG,mat2(.8,.6,-.6,.8)*vWP.xz*.037).g; vec3 lawn=mix(vec3(.072,.125,.030),vec3(.125,.145,.058),smoothstep(.3,.75,b*.6+m*.4))*(.25+4.2*gl)*(.55+3.*gb); lawn=mix(lawn,gt,.22);`;
   return patch(new THREE.MeshStandardMaterial({ roughness: 0.95 }), {
     key: 'yard' + kind,
     uniforms: { ...(grass ? {} : { tI: kind === 'lane' ? grain().tA : { value: tex('concrete_pavement_diff.webp', true) } }), tG: { value: tex('leafy_grass_diff.webp', true) } },
