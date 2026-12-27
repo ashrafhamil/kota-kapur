@@ -10,6 +10,7 @@ The code is under the MIT licence. The downloaded assets below keep their own li
 
 - People and their animations: Microsoft Rocketbox Avatar Library, Copyright (c) Microsoft Corporation, MIT licence (same terms as [LICENSE](LICENSE)). Converted and simplified. https://github.com/microsoft/Microsoft-Rocketbox
 - Surface textures, sky and some props: Poly Haven, CC0. https://polyhaven.com
+- Clouds and road grain, repacked by `tools/ground.mjs`: Poly Haven, CC0. https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky, https://polyhaven.com/a/farm_field_puresky, https://polyhaven.com/a/asphalt_pit_lane
 - "Car Concept": (c) 2024 Darmstadt Graphics Group GmbH, model and textures by Eric Chadwick, CC BY 4.0. https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept (resized and simplified)
 - Hypercar and off-road cars: drcollect/collect-cars on GitHub, CC BY 4.0 (resized and simplified)
 - Engine loops: "Racing Car Engine Sound Loops", OpenGameArt, CC0. https://opengameart.org/content/racing-car-engine-sound-loops
@@ -20,5 +21,7 @@ The code is under the MIT licence. The downloaded assets below keep their own li
 All models and the textures in `public/assets/tex` were repacked by `tools/compress.mjs` (models without loss, textures from JPG to WebP).
 
 CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+
+Picture code: the upscaler follows the formulas of AMD FidelityFX Super Resolution 1 (Copyright (c) 2021 Advanced Micro Devices, Inc., MIT), the film curve follows AgX by Troy Sobotka in the fit by Benjamin Wrensch (MIT).
 
 Libraries: three.js (MIT), Rapier (Apache 2.0), Vite (MIT).

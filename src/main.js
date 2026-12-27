@@ -976,7 +976,7 @@ class Game {
     this.blob.instanceMatrix.needsUpdate = true;
     this.final.uniforms.exposure.value = damp(
       this.final.uniforms.exposure.value,
-      this.places.in ? 1.05 : (1.02 + N_ * 0.3 + (1 - THREE.MathUtils.smoothstep(this.sky.dir.y, 0, 0.4)) * 0.35 + this.sky.rain * this.sky.day * 0.5) * (1 + 0.5 * this.sky.day * (1 - this.sky.rain) * this.world.light.shade(p.pos.x, p.pos.z)), // the eye opens up in shaded streets and in the evening
+      this.places.in ? 1.05 : (1.14 + N_ * 0.3 + (1 - THREE.MathUtils.smoothstep(this.sky.dir.y, 0, 0.4)) * 0.35 + this.sky.rain * this.sky.day * 0.5) * (1 + 0.36 * this.sky.day * (1 - this.sky.rain) * this.world.light.shade(p.pos.x, p.pos.z)), // the eye opens up in shaded streets and in the evening
       first ? 99 : 1.5,
       dt,
     );

@@ -29,6 +29,8 @@ void main(){ gl_FragColor=vec4(0.); float want=1.-textureLod(tC,vUv,0.).a; if(wa
     if(z>m.z&&z-m.z<s*1.6+.25){ float lo=d-s,hi=d; for(int k=0;k<4;k++){ float h=(lo+hi)*.5; vec3 e=p+r*h; vec4 g=P*vec4(e,1.); q=g.xy/g.w*.5+.5; if(at(q).z>e.z) hi=h; else lo=h; } hit=true; break; }
     s*=GROW; d+=s; }
   if(!hit||textureLod(tD,q,0.).r>=1.) return; vec2 e=smoothstep(vec2(0.),vec2(.1),q)*smoothstep(vec2(0.),vec2(.06),1.-q); float k=F*want*e.x*e.y; gl_FragColor=vec4(min(textureLod(tC,q,0.).rgb,vec3(9.))*k,k); }`;
+// evens out the scattered rays: four texel-pair rows, stretched downwards like a reflection on a wet road
+const SSRB = `uniform sampler2D tR; uniform vec2 px; void main(){ vec4 s=vec4(0.); for(int j=-2;j<2;j++) for(int i=-1;i<1;i++) s+=texture2D(tR,vUv+(vec2(i,j)*2.+1.)*px); gl_FragColor=s*.125; }`;
 const MIX = `uniform sampler2D tC,tA,tR; uniform vec2 px;
 void main(){ vec4 c=texture2D(tC,vUv); float a=texture2D(tA,vUv).r; c.rgb*=mix(a,1.,clamp(dot(c.rgb,vec3(.3))*.5,0.,.55));
   // the surface already mirrors plain sky; where something real was found it takes that light's place
@@ -75,7 +77,7 @@ export class Post {
     this.small = T({}, { depthBuffer: false });
     this.down = pass({ t: u(null), px: u(new V2()), first: u(0) }, DOWN);
     this.up = pass({ t: u(null), b: u(null), px: u(new V2()), w: u(0.6) }, UP);
-    this.end = pass({ tC: u(null), tB: u(null), res: u(new V2()), exposure: u(1), t: u(0), glow: u(0), grain: u(1), contrast: u(1.24), sat: u(1.16) }, FINAL, { SHARP: q.scale < 1 ? '.62' : '.32' });
+    this.end = pass({ tC: u(null), tB: u(null), res: u(new V2()), exposure: u(1), t: u(0), glow: u(0), grain: u(1), contrast: u(1.42), sat: u(1.26) }, FINAL, { SHARP: q.scale < 1 ? '.62' : '.32' });
     this.uniforms = this.end.material.uniforms;
     this.scale = pass({ tC: u(null), src: u(new V2()), t: u(0) }, SCALE);
     if (hq) {
@@ -83,11 +85,13 @@ export class Post {
       const D = u(this.main.depthTexture), iP = u(cam.projectionMatrixInverse), h2 = { type: THREE.HalfFloatType, format: THREE.RGFormat, depthBuffer: false };
       this.a = [T({}, h2), T({}, h2)];
       this.s = T({}, H);
+      this.s2 = T({}, H);
       this.out = T({}, H);
       this.ao = pass({ tD: D, iP, px: u(new V2()), rad: u(1) }, AO, { TAPS: q.hq > 1 ? 18 : 11 });
       this.aob = pass({ tA: u(this.a[0].texture), px: u(new V2()) }, AOB);
       this.ssr = pass({ tD: D, tC: u(this.main.texture), uNz: NZ, iP, P: u(cam.projectionMatrix), cw: u(cam.matrixWorld), t: U.time, wet: U.wet }, SSR, { STEPS: q.hq > 1 ? 44 : 26, GROW: q.hq > 1 ? '1.10' : '1.19' });
-      this.mix = pass({ tC: u(this.main.texture), tA: u(this.a[1].texture), tR: u(this.s.texture), px: u(new V2()) }, MIX);
+      this.mix = pass({ tC: u(this.main.texture), tA: u(this.a[1].texture), tR: u(this.s2.texture), px: u(new V2()) }, MIX);
+      this.ssrb = pass({ tR: u(this.s.texture), px: u(new V2()) }, SSRB);
     }
   }
   setSize(w, h, k) {
@@ -101,9 +105,9 @@ export class Post {
     this.native = k > 0.99;
     if (!this.ao) return;
     const a = W >> 1, b = H >> 1;
-    for (const t of [...this.a, this.s]) t.setSize(a, b);
+    for (const t of [...this.a, this.s, this.s2]) t.setSize(a, b);
     this.out.setSize(W, H);
-    for (const p of [this.ao, this.aob, this.mix]) p.material.uniforms.px.value.set(1 / a, 1 / b);
+    for (const p of [this.ao, this.aob, this.ssrb, this.mix]) p.material.uniforms.px.value.set(1 / a, 1 / b);
   }
   draw(p, to) {
     this.r.setRenderTarget(to);
@@ -119,6 +123,7 @@ export class Post {
       this.draw(this.ao, this.a[0]);
       this.draw(this.aob, this.a[1]);
       this.draw(this.ssr, this.s);
+      this.draw(this.ssrb, this.s2);
       this.draw(this.mix, this.out);
       c = this.out;
     }
