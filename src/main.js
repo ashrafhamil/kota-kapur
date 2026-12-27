@@ -18,6 +18,9 @@ import { Life } from './life.js';
 import { Places } from './places.js';
 import { Story } from './story.js';
 import { Robbery } from './rob.js';
+import { Police } from './police.js';
+import { Style } from './style.js';
+import { Town } from './town.js';
 import { Pad } from './pad.js';
 import { Settings } from './settings.js';
 import { FINAL } from './final.js';
@@ -95,7 +98,7 @@ class Game {
     this.R = R;
     this.q = { ...Q[qn] };
     this.wanted = 0;
-    this.money = +(localStorage.getItem('kk_money') || 500);
+    this.money = +(localStorage.getItem('kk_money') || 500) || 0;
     this.focus = new V3();
     this.camYaw = Math.PI;
     this.camPitch = 0.16;
@@ -195,6 +198,9 @@ class Game {
     this.pad = new Pad(this);
     this.story = new Story(this);
     this.rob = new Robbery(this);
+    this.law = new Police(this);
+    this.town = new Town(this);
+    this.style = new Style(this);
     if (this.shop.d.skin !== SKINS[0]) this.player.setSkin(this.shop.d.skin);
     const L = (this.head = new THREE.SpotLight(0xfff0d8, 0, 75, 0.56, 0.55, 1.25));
     this.scene.add(L, L.target);
@@ -363,11 +369,12 @@ class Game {
     this.money += n;
     localStorage.setItem('kk_money', Math.round(this.money));
   }
-  crime(n) {
+  // q: who or what was hit. People the story put there never call the police
+  crime(n, q) {
+    if (q?.foe || (this.story.calm && n < 0.3)) return;
     const b = Math.ceil(this.wanted);
     this.wanted = Math.min(5, this.wanted + n);
     this.evT = 0;
-    this.seen = this.player.pos.clone();
     if (Math.ceil(this.wanted) > b) this.audio.blip(300);
   }
   // off the bike and onto the road
@@ -411,6 +418,8 @@ class Game {
       });
     if (v.driver === 'player') {
       this.shake = Math.min(1, dv / 12);
+      this.style.crash(dv);
+      if (dv > 5) this.story.bark('langgar');
       if (dv > 11) this.player.hurt((dv - 9) * 2.2);
       for (const o of this.traffic.list)
         if (o.siren && o.pos.distanceTo(v.pos) < 6.5) {
@@ -418,7 +427,7 @@ class Game {
           break;
         }
       for (const o of this.traffic.list)
-        if (o.driver === 'npc' && !o.siren && o.pos.distanceTo(v.pos) < 6) {
+        if (o.driver === 'npc' && !o.siren && !o.foe && o.pos.distanceTo(v.pos) < 6) {
           const r = Math.random();
           if (r < 0.25) {
             o.ai.panic = true;
@@ -434,7 +443,7 @@ class Game {
     this.audio.thud(clamp(sp / 14, 0.3, 1));
     this.people.scare(h.pos.x, h.pos.z, 28);
     if (v.driver === 'player') {
-      this.crime(h.hp <= 0 ? 0.7 : 0.4);
+      this.crime(h.hp <= 0 ? 0.7 : 0.4, h);
       this.shake = 0.25;
     }
   }
@@ -446,24 +455,28 @@ class Game {
     const p = this.player;
     p.punchT = 0.38;
     p.punchSide = !p.punchSide;
-    const f = [Math.sin(p.yaw), Math.cos(p.yaw)];
-    setTimeout(() => {
-      for (const h of this.places.in ? this.places.in.people : this.people.peds) {
-        const dx = h.pos.x - p.pos.x,
-          dz = h.pos.z - p.pos.z,
-          d = Math.hypot(dx, dz);
-        if (!h.down && d < 1.5 && (dx * f[0] + dz * f[1]) / d > 0.5) {
-          h.hp -= 14;
-          this.audio.thud(0.6);
-          h.knock({ x: f[0] * 2.6, y: 1.2, z: f[1] * 2.6 }, 0.6);
-          this.people.scare(h.pos.x, h.pos.z, 15);
-          if (h.cop) h.hit = 1.2;
-          this.crime(h.cop ? 1 : 0.3);
-          return;
-        }
+    this.fist = 0.13;
+  }
+  // the moment the punch lands
+  land() {
+    const p = this.player,
+      f = [Math.sin(p.yaw), Math.cos(p.yaw)];
+    for (const h of this.places.in ? this.places.in.people : this.people.peds) {
+      const dx = h.pos.x - p.pos.x,
+        dz = h.pos.z - p.pos.z,
+        d = Math.hypot(dx, dz);
+      if (!h.down && !h.ally && d < 1.5 && (dx * f[0] + dz * f[1]) / d > 0.5) {
+        h.hp -= 14;
+        this.audio.thud(0.6);
+        h.knock({ x: f[0] * 2.6, y: 1.2, z: f[1] * 2.6 }, 0.6);
+        this.people.scare(h.pos.x, h.pos.z, 15);
+        if (h.cop) h.hit = 1.2;
+        if (h.guard) this.story.alarm();
+        this.crime(h.cop ? 1 : 0.3, h);
+        return;
       }
-      this.audio.noise(0.1, 900, 'bandpass', 0.12);
-    }, 130);
+    }
+    this.audio.noise(0.1, 900, 'bandpass', 0.12);
   }
   // ----- cars -----
   nearestCar(r = 4.2) {
@@ -499,7 +512,7 @@ class Game {
       this.thrown(v, { x: v.fwd.z * 3, z: -v.fwd.x * 3 });
     }
     if (v.driver === 'npc') {
-      this.crime(v.siren ? 1.2 : 0.45);
+      this.crime(v.siren ? 1.2 : 0.45, v);
       const f = v.fwd,
         h = new Human(this, v.siren ? 'Police_Male_01' : PEDS[Math.floor(Math.random() * PEDS.length)]);
       // the driver's door is on the right
@@ -610,76 +623,7 @@ class Game {
     this.camYaw = q.yaw;
   }
   police(dt) {
-    const p = this.player,
-      T = this.traffic,
-      w = Math.ceil(this.wanted),
-      cops = T.list.filter((v) => v.siren);
-    if (!w) {
-      for (const c of cops) {
-        c.siren = false;
-        c.ai.cop = 0;
-        c.ai.target = null;
-        c.ai.cruise = 11;
-      }
-      this.evading = false;
-      this.spot = null;
-      return;
-    }
-    if (this.over) return;
-    this.ct = (this.ct || 0) - dt;
-    if (this.ct <= 0 && cops.filter((c) => c.health > 0 && !c.block).length < [0, 1, 2, 3, 5, 6][w]) {
-      this.ct = 1.6;
-      const tgt = () => {
-        const v = p.car;
-        return { x: p.pos.x, z: p.pos.z, vx: v ? v.vel.x : 0, vz: v ? v.vel.z : 0, v: v ? Math.hypot(v.vel.x, v.vel.z) : 0 };
-      };
-      const c = T.randomSpawn(55, 170, 'police', { cop: 1, target: tgt, cruise: 19 + w * 2 });
-      if (c) c.siren = true;
-    }
-    let cl = 1e9;
-    for (const c of cops) {
-      const d = c.pos.distanceTo(p.pos);
-      if (c.health > 0) cl = Math.min(cl, d);
-      if (w >= 3 && d < 32 && c.health > 0) {
-        c.fire = (c.fire ?? 1.5) - dt;
-        if (c.fire <= 0) {
-          c.fire = 0.9 + Math.random() * 1.1;
-          this.audio.shot(0.45);
-          this.puff(c.pos.x, c.pos.y + 0.8, c.pos.z, { c: [8, 5, 2], a: 1, s: 0.3, life: 0.06, g: 0.01, sp: 0 });
-          if (Math.random() < 0.5)
-            p.car ? ((p.car.health = Math.max(0, p.car.health - 4 * (1 - 0.22 * (p.car.mods?.armor || 0)))), p.hurt(2)) : p.hurt(8);
-        }
-      }
-    }
-    const spd = p.car ? Math.abs(p.car.speed) : 0;
-    if (((w < 3 && cl < 6.5 && p.car) || this.foot < 2.1) && spd < 1.5 && !p.down) {
-      this.bust = (this.bust || 0) + dt;
-      this.hud.msg('Polis tengah gari kau. Lari!', 0.3, 'warn');
-      if (this.bust > 3.2) {
-        this.bust = 0;
-        this.wasted(true);
-      }
-    } else this.bust = Math.max(0, (this.bust || 0) - dt * 2);
-    cl = Math.min(cl, this.foot);
-    if (
-      this.combat.heli &&
-      this.combat.heli.hp > 0 &&
-      w >= 4 &&
-      !this.combat.blocked(this.combat.heli.g.position, new V3(p.pos.x, p.pos.y + 1, p.pos.z))
-    )
-      cl = Math.min(cl, 60);
-    const S = (this.spot ||= { p: p.pos.clone(), t: 40 });
-    S.t = cl < 75 ? 0 : S.t - dt;
-    /* waiting where it happened is not getting away: the first cars get 40 s to arrive */ this.evading =
-      !this.places.in && cl > 75 && !(S.t > 0 && S.p.distanceTo(p.pos) < 40);
-    if (this.evading) {
-      this.evT += dt;
-      if (this.evT > 9) {
-        this.wanted = Math.max(0, Math.ceil(this.wanted) - 1);
-        this.evT = 3;
-        if (!this.wanted) this.hud.msg('Polis dah hilang jejak', 3);
-      }
-    } else this.evT = Math.max(0, this.evT - dt);
+    this.law.frame(dt);
   }
   controls(dt) {
     if (this.story.scene) {
@@ -739,7 +683,8 @@ class Game {
     }
     const c = !p.car && !p.down && this.nearestCar();
     const st = this.story.frame(dt),
-      sh = st || (p.swim && this.bank() ? '<k>F</k> Panjat tebing' : '') || this.rob.frame(dt) || this.shop.frame();
+      ev = this.town.frame(dt),
+      sh = st || ev || (p.swim && this.bank() ? '<k>F</k> Panjat tebing' : '') || this.rob.frame(dt) || this.shop.frame();
     this.combat.controls(dt);
     this.hud.hint(
       this.hud.big
@@ -777,7 +722,8 @@ class Game {
     const I = this.I,
       p = this.player,
       v = p.car,
-      s = 0.0023 * this.settings.sens;
+      lens = this.story.lens,
+      s = 0.0023 * this.settings.sens * (lens ? 0.35 : 1);
     this.camYaw -= I.dx * s;
     this.camPitch = clamp(this.camPitch + I.dy * s * (this.settings.invert ? -1 : 1), -0.75, 1.15);
     if (I.dx || I.dy) this.free = 1.6;
@@ -802,15 +748,17 @@ class Game {
       const sp = Math.abs(v.speed);
       dist = [5.6, 7.6, 0.01][this.camView] + sp * 0.022;
       h = [1.25, 1.7, 0][this.camView] + (v.spec.h - 1.4) * 0.8;
-      fov = 62 + Math.min(20, sp * 0.36);
+      fov = 62 + Math.min(20, sp * 0.36) + (this.style.on ? 9 : 0);
     } else {
       dist = [3.1, 4.6, 2.2][this.camView] * (1 - aim * 0.5);
       h = 1.52 - 0.42 * (p.low || 0);
       fov = 62 - aim * 14;
+      // looking through the phone's camera
+      if (lens) ((dist = 0.3), (h = 1.55), (fov = 20));
     }
     const cock = v && this.camView === 2;
     T.set(p.pos.x, p.pos.y + h - (p.down ? 0.8 : 0), p.pos.z);
-    if (!v) {
+    if (!v && !lens) {
       T.x -= Math.cos(this.camYaw) * (0.38 + aim * 0.14);
       T.z += Math.sin(this.camYaw) * (0.38 + aim * 0.14);
     }
@@ -896,6 +844,8 @@ class Game {
       this.police(dt);
       this.combat.update(dt);
       this.missions.frame(dt);
+      this.style.frame(dt);
+      if (this.fist > 0 && (this.fist -= dt) <= 0) this.land();
       this.world.update(dt, this.focus);
       if (p.car && p.car.pos.y < WATER - 0.4) {
         const c = p.car;

@@ -223,7 +223,7 @@
       #msg {
         position: absolute;
         left: 50%;
-        bottom: 120px;
+        bottom: 184px;
         transform: translateX(-50%);
         opacity: 0;
         transition: opacity 0.25s;
@@ -634,6 +634,250 @@
       #hud:has(#cine.on) > :not(#cine):not(#fade) {
         visibility: hidden;
       }
+      /* missions */
+      #mbar,
+      #sub,
+      #phone,
+      #opts,
+      #combo,
+      #view,
+      #dial,
+      #result {
+        position: absolute;
+        display: none;
+      }
+      #mbar.on,
+      #sub.on,
+      #phone.on,
+      #opts.on,
+      #combo.on,
+      #view.on,
+      #dial.on,
+      #result.on {
+        display: block;
+      }
+      #mbar {
+        top: 26px;
+        left: 50%;
+        width: 300px;
+        margin-left: -150px;
+        text-align: center;
+        font-weight: 600;
+      }
+      #mbar div,
+      #cool,
+      #gas {
+        height: 8px;
+        margin-top: 5px;
+        background: #0b0d10c0;
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      #mbar i,
+      #cool i,
+      #gas i {
+        display: block;
+        height: 100%;
+      }
+      #cool {
+        height: 4px;
+        width: 166px;
+        margin: -3px 0 8px auto;
+        opacity: 0;
+        transition: opacity 0.3s;
+      }
+      #cool i {
+        background: #7dffb0;
+      }
+      #gas {
+        width: 130px;
+        height: 5px;
+      }
+      #gas i {
+        background: #5fb4ff;
+      }
+      #sub {
+        left: 50%;
+        bottom: 118px;
+        width: min(720px, 60vw);
+        transform: translateX(-50%);
+        text-align: center;
+        font-size: 19px;
+        text-shadow:
+          0 1px 5px #000,
+          0 0 2px #000;
+      }
+      #sub b {
+        margin-right: 9px;
+      }
+      #phone {
+        right: 30px;
+        top: 130px;
+        width: 290px;
+        padding: 14px 16px;
+        background: #0b0d10e0;
+        border-radius: 12px;
+      }
+      #phone small {
+        display: block;
+        opacity: 0.65;
+      }
+      #phone p {
+        font-size: 16px;
+        margin-top: 3px;
+      }
+      #opts {
+        left: 30px;
+        top: 80px;
+        background: #0b0d10a0;
+        border-radius: 4px;
+        padding: 9px 15px;
+        font-size: 14px;
+      }
+      #opts div:before,
+      #result div:before {
+        content: '○';
+        margin-right: 8px;
+        color: #f0c552;
+      }
+      #result .ok:before {
+        content: '●';
+      }
+      #combo {
+        right: 30px;
+        top: 42%;
+        text-align: right;
+      }
+      #combo b {
+        display: block;
+        font: italic 700 30px Georgia, serif;
+        color: #f0c552;
+      }
+      #combo span {
+        font-size: 18px;
+        font-variant-numeric: tabular-nums;
+      }
+      #view {
+        inset: 12vh 16vw;
+        border: 2px solid #ffffff90;
+        box-shadow: 0 0 0 100vmax #0009;
+      }
+      #view:after {
+        content: '';
+        position: absolute;
+        inset: 38% 42%;
+        border: 2px solid #ffffffa0;
+      }
+      #view.ok:after {
+        border-color: #7dffb0;
+      }
+      #dial {
+        left: 50%;
+        top: 62%;
+        width: 420px;
+        margin-left: -210px;
+        padding: 14px 18px;
+        background: #0b0d10d0;
+        border-radius: 6px;
+        text-align: center;
+      }
+      #dial div {
+        position: relative;
+        height: 22px;
+        background: #ffffff1c;
+        margin-bottom: 8px;
+      }
+      #dial i {
+        position: absolute;
+        height: 100%;
+        background: #f0c552;
+      }
+      #dial u {
+        position: absolute;
+        top: -4px;
+        bottom: -4px;
+        width: 3px;
+        margin-left: -1px;
+        background: #fff;
+      }
+      #dial span {
+        letter-spacing: 8px;
+      }
+      #result {
+        left: 50%;
+        top: 24%;
+        transform: translateX(-50%);
+        min-width: 360px;
+        padding: 22px 28px;
+        background: #0b0d10e0;
+        border-radius: 6px;
+        text-align: center;
+      }
+      #result h2 {
+        font: 700 38px/1.15 Georgia, serif;
+      }
+      #result b {
+        display: block;
+        margin: 4px 0 12px;
+        font-size: 19px;
+      }
+      #result .m1 {
+        color: #d59a6a;
+      }
+      #result .m2 {
+        color: #d5dbe2;
+      }
+      #result .m3 {
+        color: #f0c552;
+      }
+      #result div {
+        text-align: left;
+        opacity: 0.6;
+      }
+      #result .ok {
+        opacity: 1;
+      }
+      #result strong {
+        display: block;
+        margin-top: 14px;
+        font-size: 26px;
+        color: #9fd8a0;
+      }
+      #cine h4,
+      #cine h3 {
+        position: absolute;
+        left: 7vw;
+        bottom: 27vh;
+        font: 700 62px/1.05 Georgia, serif;
+        text-shadow: 0 2px 14px #000c;
+      }
+      #cine h4 {
+        bottom: calc(27vh + 74px);
+        font-size: 20px;
+      }
+      #choice {
+        position: absolute;
+        left: 50%;
+        bottom: 14vh;
+        transform: translateX(-50%);
+        display: none;
+        gap: 16px;
+        width: min(860px, 90vw);
+        z-index: 1;
+      }
+      #choice div {
+        flex: 1;
+        padding: 16px 20px;
+        background: #0b0d10d8;
+        border-radius: 6px;
+        font-size: 19px;
+      }
+      #choice small {
+        position: static !important;
+        display: block;
+        margin-top: 6px;
+        font-size: 15px;
+      }
       #shop .sel {
         background: #ffffff1f;
         border-radius: 4px;
@@ -650,6 +894,7 @@
       <div id="st" class="bar" style="bottom: 22px"><i></i></div>
       <div id="tr">
         <div id="heat"></div>
+        <div id="cool"><i></i></div>
         <div id="money">RM0</div>
         <div id="clock"></div>
       </div>
@@ -657,8 +902,17 @@
         <div id="kmh">0</div>
         <small>km/h</small><small id="cn"></small>
         <div id="ch"><i></i></div>
+        <div id="gas"><i></i></div>
       </div>
+      <div id="view"></div>
       <div id="obj"></div>
+      <div id="mbar"></div>
+      <div id="sub"></div>
+      <div id="phone"></div>
+      <div id="opts"></div>
+      <div id="combo"></div>
+      <div id="dial"><div><i></i><u></u></div><span></span></div>
+      <div id="result"></div>
       <div id="hint"></div>
       <div id="msg"></div>
       <div id="big"></div>
@@ -669,8 +923,11 @@
       <div id="talk"></div>
       <div id="shop"></div>
       <div id="cine">
+        <h4></h4>
+        <h3></h3>
         <p><b></b><span></span></p>
-        <small data-keys="{KeyE} untuk teruskan">E untuk teruskan</small>
+        <div id="choice"></div>
+        <small data-keys="{KeyE} teruskan · {KeyX} langkau">E teruskan · X langkau</small>
       </div>
     </div>
     <div id="menu">
@@ -711,11 +968,13 @@
               <dt data-keys="{KeyF}">F</dt>
               <dd>Naik, rembat atau keluar kereta</dd>
               <dt data-keys="{ShiftLeft} / {Space}">Shift / Space</dt>
-              <dd>Pecut / lompat, brek tangan</dd>
+              <dd>Pecut, nitro / lompat, brek tangan</dd>
               <dt data-keys="{KeyE}">E</dt>
               <dd>Masuk kedai, mula misi</dd>
               <dt>Rompak</dt>
-              <dd>Dalam kedai, acu senjata pada tauke sampai beg penuh</dd>
+              <dd>Dalam kedai, acu senjata pada tauke. Lagi lama, lagi banyak beg, lagi ramai polis</dd>
+              <dt>Gaya</dt>
+              <dd>Nyaris langgar, drift, terbang dan cucuk kereta lawan bagi duit</dd>
               <dt data-keys="1 - 4, {KeyR}">1 - 4, R</dt>
               <dd>Tukar senjata, isi peluru</dd>
               <dt data-keys="{KeyC}">C</dt>
