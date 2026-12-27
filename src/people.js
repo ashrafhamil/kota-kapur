@@ -111,6 +111,7 @@ export class Human {
       old.dispose();
     }
     this.model = this.rig.model;
+    this.meshes = [this.rig.mesh];
     this.model.position.y = y;
     const s = me ? 1 : 0.96 + Math.random() * 0.07;
     this.model.scale.setScalar(s);
