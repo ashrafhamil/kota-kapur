@@ -5,9 +5,9 @@ const t0 = performance.now(), c = new City(JSON.parse(fs.readFileSync('public/as
 let bad = 0;
 const ok = (n, v, x = '') => { console.log(v ? 'ok  ' : 'FAIL', n, x); if (!v) bad++; };
 ok('map builds quickly', performance.now() - t0 < 3000, Math.round(performance.now() - t0) + ' ms');
-let on = 0, all = 0; for (const a of c.arcs) for (let l = 0; l < a.lanes; l++) for (let s = a.t0; s < a.len - a.t1; s += 5) { const q = c.lane(a, l, s); all++; on += c.surface(q.x, q.z) === 1; }
+let on = 0, all = 0; for (const a of c.arcs) for (let l = 0; l < a.lanes; l++) for (let s = a.t0; s < a.len - a.t1; s += 5) { const q = c.lanePt(a, l, s); all++; on += c.surface(q.x, q.z) === 1; }
 ok('lanes are on the road', on / all > 0.985, ((100 * on) / all).toFixed(1) + '%');
-const two = c.arcs.find((a) => a.two && a.len > 40), m = two.path.at(20), l = c.lane(two, 0, 20); ok('traffic keeps left', (l.x - m.x) * m.fz - (l.z - m.z) * m.fx > 0);
+const two = c.arcs.find((a) => a.two && a.len > 40), m = two.path.at(20), l = c.lanePt(two, 0, 20); ok('traffic keeps left', (l.x - m.x) * m.fz - (l.z - m.z) * m.fx > 0);
 ok('no dead ends', c.arcs.every((a) => c.next(a).length));
 const sides = c.edges.flatMap((e) => [1, -1].map((s) => [e, s])).filter(([e, s]) => c.walkable(e, s)), stuck = sides.filter(([e, s]) => !c.turns(e, s, 0).length || !c.turns(e, s, 1).length);
 ok('pavements exist', sides.length > 350, sides.length); console.log('     pavement ends with nowhere to go:', stuck.length);

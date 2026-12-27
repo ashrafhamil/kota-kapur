@@ -144,7 +144,7 @@ export class City {
     const { lw } = arc.e;
     return arc.two ? (arc.lanes - lane - 0.5) * lw : ((arc.lanes - 1) / 2 - lane) * lw;
   }
-  lane(arc, lane, s) {
+  lanePt(arc, lane, s) {
     return arc.path.at(s, this.offset(arc, lane));
   }
   // choices at the far end; u-turns only where the road runs out
@@ -152,7 +152,7 @@ export class City {
     const l = this.out[arc.b].filter((a) => a !== arc.twin);
     return l.length ? l : arc.twin ? [arc.twin] : [];
   }
-  green_(arc, t) {
+  light(arc, t) {
     if (!arc.sig) return 'g';
     const k = (t + arc.sig.s.off) % 32, g = arc.sig.g;
     return g === 0 ? (k < 12 ? 'g' : k < 15 ? 'a' : 'r') : k >= 16 && k < 28 ? 'g' : k >= 28 && k < 31 ? 'a' : 'r';
