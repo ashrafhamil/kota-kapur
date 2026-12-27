@@ -20,7 +20,7 @@ const LOOK = {
   Male_Adult_09: { top: [null] },
   Male_Adult_01: { top: [null, '#c9d2da', '#d9c79a', '#9fb7a4'], bottom: [null, '#4a4f58', '#6b6350'] },
   Male_Adult_05: { top: [null], bottom: TROUSER },
-  Female_Adult_01: { f: 1, top: [null, '#2f5f63', '#a8443c', '#33415a'], bottom: [null] },
+  Female_Adult_01: { f: 1, top: [null] },
   Female_Adult_05: { f: 1, top: SOFT, scarf: SCARF },
   Female_Adult_10: { f: 1, top: [null, null, '#23304a', '#3d2430', '#33383a', '#4a3a30'] },
   Construction_Male_01: { top: [null] },
@@ -552,7 +552,8 @@ export class People {
     this.peds = [];
     this.t = 0;
     this.next = 3;
-    this.cap = G.q.peds < 15 ? 7 : G.q.peds < 25 ? 11 : 99;
+    // each look takes about 17 MB of graphics memory
+    this.cap = G.q.peds < 15 ? 6 : G.q.peds < 25 ? 9 : 14;
     setShadowDepth(G.sky.sun.shadow.camera);
   }
   // fetch more looks once the game is running, one at a time; weaker settings keep a limited number in memory and swap them
@@ -569,8 +570,8 @@ export class People {
         PEDS.push(n);
         if (PEDS.length > this.cap) PEDS.shift();
         for (const k in A.people)
-          if (this.cap < 99 && !A.people[k].refs && !PEDS.includes(k) && !COPS.includes(k) && k !== SKINS[0]) {
-            for (const t of [A.people[k].map, A.people[k].nor]) (t.dispose(), t.image?.close?.());
+          if (!A.people[k].refs && !PEDS.includes(k) && !COPS.includes(k) && k !== SKINS[0]) {
+            for (const t of [A.people[k].map, A.people[k].nor]) t.dispose();
             A.people[k].geo.dispose();
             delete A.people[k];
           }

@@ -26,7 +26,7 @@ export const LOOKS = {
   Male_Adult_05: { body: 'Male_Adult_17', tone: 'tan', cap: 1, patch: [[0.518, 0.496, 0.565, 0.52, 0, 0.042]] },
   Female_Adult_01: { body: 'Female_Adult_03', arms: 1, chest: 1, feet: 1, tone: 'light' },
   Female_Adult_05: { body: 'Female_Adult_06', scarf: 1, robe: 1, feet: 1, tone: 'sawo', drop: ['opacity'] },
-  Female_Adult_10: { body: 'Female_Adult_10', robe: 1, feet: 1, tone: 'kuning', drop: ['opacity'], scarf: 1 },
+  Female_Adult_10: { body: 'Female_Adult_10', robe: 1, feet: 1, tone: 'sawo', drop: ['opacity'], scarf: 1 },
   Construction_Male_01: { body: 'Construction_Male_08', gear: ['helmet'], tone: 'tan' },
   Business_Male_02: { body: 'Business_Male_02', tone: 'light' },
   Business_Female_01: { body: 'Business_Female_01', chest: 1, feet: 1, tone: 'tan' },

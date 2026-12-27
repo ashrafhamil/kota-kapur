@@ -66,9 +66,9 @@ function material(src, wear) {
     cc*=mix(vec3(1.),uTone,gSkin*(1.-gEye)); cc*=1.-.35*uWet*(1.-gSkin);
     diffuseColor=vec4(cc,1.);`,
     rough: `vec4 nt=texture2D(normalMap,vNormalMapUv); gGloss=nt.b; float vd=length(vViewPosition);
-    roughnessFactor=gSkin>.5?clamp(.60-gGloss*.42,.32,.7):gHair>.5?.55:clamp(.93-gGloss*1.1,.3,.95); roughnessFactor=mix(roughnessFactor,.07,gEye); roughnessFactor*=1.-.35*uWet;`,
+    roughnessFactor=gSkin>.5?clamp(.60-gGloss*.42,.32,.7):gHair>.5?.8:clamp(.93-gGloss*1.1,.3,.95); roughnessFactor=mix(roughnessFactor,.07,gEye); roughnessFactor*=1.-.35*uWet;`,
     normal: `{ vec3 mn; mn.xy=(nt.xy*2.-1.)*mix(1.15,.8,gSkin)*(1.-.8*gHair)*(1.-gEye); 
-    float cf=(1.-gSkin)*(1.-gHair)*(1.-gEye)*smoothstep(4.5,1.2,vd); if(cf>.01){ vec2 wq=vU*vec2(2560.,1024.)*1.6; mn.xy+=cf*.13*vec2(sin(wq.x)*step(0.,sin(wq.y*.5)),sin(wq.y)*step(0.,sin(wq.x*.5+1.57))); }
+    float cf=(1.-gSkin)*(1.-gHair)*(1.-gEye)*smoothstep(4.5,1.2,vd); if(cf>.01){ vec2 wq=vU*vec2(2560.,1024.)*1.6,wf=fwidth(wq); mn.xy+=cf*.13*smoothstep(1.6,.6,max(wf.x,wf.y))*vec2(sin(wq.x)*step(0.,sin(wq.y*.5)),sin(wq.y)*step(0.,sin(wq.x*.5+1.57))); }
     float pf=gSkin*(1.-gEye)*smoothstep(1.8,.6,vd); if(pf>.01) mn.xy+=pf*.16*(vec2(vns(vU*vec2(2560.,1024.)*.9),vns(vU*vec2(2560.,1024.)*.9+37.))-.5);
     mn.z=sqrt(max(.05,1.-dot(mn.xy,mn.xy))); normal=normalize(tbn*mn); }`,
     end: `${dirs}
@@ -84,7 +84,7 @@ function material(src, wear) {
     // shade baked into the folds between body parts
     sh.fragmentShader = sh.fragmentShader.replace(
       '#include <aomap_fragment>',
-      'reflectedLight.indirectDiffuse*=vK.w; reflectedLight.indirectSpecular*=vK.w*vK.w; reflectedLight.directDiffuse*=mix(1.,vK.w,.35);',
+      'float hs=gHair>.5?.18:1.; reflectedLight.directSpecular*=hs; reflectedLight.indirectDiffuse*=vK.w; reflectedLight.indirectSpecular*=vK.w*vK.w*hs; reflectedLight.directDiffuse*=mix(1.,vK.w,.35);',
     );
   };
   return m;
@@ -124,6 +124,12 @@ export function prepare(gltf) {
       refs: 0,
     };
   src.map.anisotropy = 4;
+  // the decoded pictures are not needed once they are on the graphics card
+  for (const t of [src.map, src.nor])
+    t.onUpdate = () => {
+      t.onUpdate = null;
+      t.image?.close?.();
+    };
   for (const b of bones) {
     src.rq[b.name] = b.getWorldQuaternion(new Q4());
     src.rp[b.name] = b.getWorldPosition(new V3());
