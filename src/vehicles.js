@@ -636,7 +636,7 @@ export class Traffic {
         if (w.stop !== undefined) {
           const g = city.light(w.stop, G.world.t);
           if (g === 'r' || (g === 'a' && s > sp * 1.3) || (g === 'g' && !w.stop.sig && s < 16 && this.giveWay(v, w.stop)))
-            want = Math.min(want, Math.max(0, (s - 2.6) * 0.55));
+            want = Math.min(want, Math.max(0, (s - 4.4) * 0.55));
           if (s > 3) break;
         }
       }
