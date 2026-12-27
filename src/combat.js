@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Human } from './people.js';
 import { Vehicle } from './vehicles.js';
-import { roadPos, DIRS, rightOf, N, HALF, P } from './layout.js';
+import { city } from './city.js';
 const V3 = THREE.Vector3,
   clamp = THREE.MathUtils.clamp,
   damp = THREE.MathUtils.damp,
@@ -14,7 +14,7 @@ export const WEAPONS = [
   { id: 'pistol', name: 'Pistol', dmg: 25, gap: 0.16, spread: 0.004, range: 160, mag: 15, ammo: Infinity, price: 0, len: 1 },
   {
     id: 'smg',
-    name: 'Submachine gun',
+    name: 'Submesingan',
     dmg: 16,
     gap: 0.085,
     spread: 0.022,
@@ -28,7 +28,7 @@ export const WEAPONS = [
   },
   {
     id: 'shotgun',
-    name: 'Shotgun',
+    name: 'Senapang patah',
     dmg: 13,
     gap: 0.75,
     spread: 0.05,
@@ -42,7 +42,7 @@ export const WEAPONS = [
   },
   {
     id: 'rifle',
-    name: 'Assault rifle',
+    name: 'Raifal',
     dmg: 32,
     gap: 0.11,
     spread: 0.01,
@@ -100,7 +100,7 @@ export class Combat {
     this.gap = Math.max(0, this.gap - dt);
     if (this.reload > 0 && (this.reload -= dt) <= 0) this.fill();
     if (!G.shop.at) for (let i = 0; i < WEAPONS.length; i++) if (I.hit('Digit' + (i + 1))) this.pick(i);
-    if (p.car || p.down || G.places.in) {
+    if (p.car || p.down) {
       p.aiming = false;
       return;
     }
@@ -119,7 +119,7 @@ export class Combat {
   start() {
     const m = this.cur.mag;
     if (this.reload > 0 || this.mags[this.w] >= m) return;
-    if (!this.spare()) return this.G.hud.msg('Out of ammo', 1.2, 'warn');
+    if (!this.spare()) return this.G.hud.msg('Peluru habis', 1.2, 'warn');
     this.reload = 1.1;
     this.G.audio.door();
   }
@@ -141,7 +141,6 @@ export class Combat {
     this.mags[this.w]--;
     p.shootT = Math.min(0.16, w.gap);
     G.audio.shot(w.pellets ? 1.25 : 1, w.id);
-    G.net.shot();
     const o = G.cam.position.clone(),
       d0 = G.cam.getWorldDirection(new V3());
     o.addScaledVector(d0, p.pos.distanceTo(o) * 0.8);
@@ -156,28 +155,26 @@ export class Combat {
       vy: 0,
       g: 0.01,
     });
-    const foes = new Map();
     for (let i = 0; i < (w.pellets || 1); i++) {
       const s = w.spread * (p.crouch ? 0.6 : 1),
         d = d0
           .clone()
           .add(new V3(R_() * 2 * s, R_() * 2 * s, R_() * 2 * s))
           .normalize();
-      this.bullet(o, d, w, foes);
+      this.bullet(o, d, w);
     }
-    for (const [f, n] of foes) G.net.hit(f, Math.min(60, n), 0);
     G.people.scare(p.pos.x, p.pos.z, 55);
     if (!G.story.foes.length && !G.story.prey) G.crime(0.06 / (w.auto ? 3 : 1));
     G.camPitch -= 0.006 + w.dmg * 0.00025;
     G.shake = Math.max(G.shake || 0, 0.12);
     if (this.mags[this.w] <= 0) this.start();
   }
-  bullet(o, d, w, foes) {
+  bullet(o, d, w) {
     const G = this.G,
       hit = G.phys.castRay(new G.R.Ray(o, d), w.range, true, undefined, undefined, G.player.col);
     let t = hit ? hit.timeOfImpact : w.range,
       ped = null;
-    for (const h of G.people.peds) {
+    for (const h of G.places.in ? G.places.in.people : G.people.peds) {
       if (h.down) continue;
       const c = new V3(h.pos.x, h.pos.y + 0.95, h.pos.z).sub(o),
         k = c.dot(d);
@@ -187,11 +184,6 @@ export class Combat {
         t = k;
         ped = h;
       }
-    }
-    const f = G.net.ray(o, d, t);
-    if (f) {
-      foes.set(f.p, (foes.get(f.p) || 0) + w.dmg);
-      return;
     }
     const H = this.heli;
     if (H && H.hp > 0) {
@@ -216,11 +208,6 @@ export class Combat {
     for (let i = 0; i < 3; i++) G.puff(p.x, p.y, p.z, { c: [0.6, 0.57, 0.52], a: 0.5, s: 0.08, gr: 0.9, life: 0.5, sp: 1.6 });
     const b = hit.collider.parent();
     if (!b) return;
-    const nc = G.net.carOf(b.handle);
-    if (nc) {
-      foes.set(nc, (foes.get(nc) || 0) + w.dmg);
-      return;
-    }
     if (b.isDynamic()) b.applyImpulseAtPoint({ x: d.x * w.dmg * 10, y: 0, z: d.z * w.dmg * 10 }, p, true);
     const v = G.traffic.list.find((q) => q.phys.body.handle === b.handle);
     if (v) {
@@ -267,7 +254,7 @@ export class Combat {
       G.shake = Math.max(G.shake || 0, clamp(1.1 - dp / 60, 0, 1));
     }
     v.dent({ x: x - v.fwd.x, y, z: z - v.fwd.z }, 0.5);
-    if (v.driver !== 'net') v.phys.body.applyImpulse({ x: 0, y: v.spec.mass * 5, z: 0 }, true);
+    v.phys.body.applyImpulse({ x: 0, y: v.spec.mass * 5, z: 0 }, true);
     const push = (q, r) => {
       const dx = q.x - x,
         dz = q.z - z,
@@ -291,7 +278,7 @@ export class Combat {
       }
     }
     for (const o of G.traffic.list) {
-      if (o === v || o.driver === 'net') continue;
+      if (o === v) continue;
       const e = push(o.pos, 7.5);
       if (e) {
         o.rest(false);
@@ -332,7 +319,7 @@ export class Combat {
   officer(x, z, y = 0, skin = 'Police_Male_01') {
     const G = this.G,
       h = new Human(G, skin);
-    Object.assign(h, { cop: 1, hp: 70, i: 0, j: 0, s: 0, u: 0, dir: 1, off: 0, walk: 1, fire: 0.8 + Math.random() });
+    Object.assign(h, { cop: 1, hp: 70, dir: 1, off: 0, walk: 1, fire: 0.8 + Math.random() });
     h.pos.set(x, y, z);
     h.gun = h.makeGun();
     G.people.peds.push(h);
@@ -398,7 +385,7 @@ export class Combat {
             vy: 2,
             life: 0.5,
           });
-        if (v.driver === 'player') G.hud.msg('Get out!', 0.3, 'warn');
+        if (v.driver === 'player') G.hud.msg('Keluar cepat!', 0.3, 'warn');
         if (v.burn > 4) this.explode(v);
       }
     const feet = G.people.peds.filter((h) => h.cop && !h.foe && !h.down);
@@ -409,7 +396,7 @@ export class Combat {
         for (const c of T.list)
           if (c.siren && !c.crewOut && c.health > 0 && Math.abs(c.speed) < 4 && c.pos.distanceTo(p.pos) < 26 && feet.length < 2 + w) {
             c.crewOut = true;
-            for (const s of w >= 3 ? [1, -1] : [1]) {
+            for (const s of w >= 3 ? [-1, 1] : [-1]) {
               const h = this.officer(c.pos.x + c.fwd.z * 1.9 * s, c.pos.z - c.fwd.x * 1.9 * s);
               h.yaw = Math.atan2(c.fwd.x, c.fwd.z);
             }
@@ -420,44 +407,63 @@ export class Combat {
     }
     if (this.heli) this.fly(dt, w);
   }
-  // two cars across the road, one junction ahead of where the player is driving
+  // cars parked across the road, a little way ahead of where the player is driving
   block(tgt) {
     const G = this.G,
       v = G.player.car,
-      sx = v.vel.x,
-      sz = v.vel.z,
-      ax = Math.abs(sx) > Math.abs(sz),
-      d = ax
-        ? sx > 0
-          ? DIRS.findIndex((q) => q[0] === 1)
-          : DIRS.findIndex((q) => q[0] === -1)
-        : sz > 0
-          ? DIRS.findIndex((q) => q[1] === 1)
-          : DIRS.findIndex((q) => q[1] === -1),
-      f = DIRS[d],
-      r = rightOf(f),
-      line = (c) => Math.round((c + HALF) / P);
-    const row = line(ax ? v.pos.z : v.pos.x);
-    if (row < 0 || row > N || Math.abs(roadPos(row) - (ax ? v.pos.z : v.pos.x)) > 9) return false;
-    const along = (ax ? v.pos.x : v.pos.z) + (f[0] + f[1]) * 125,
-      k = Math.round((along + HALF) / P);
-    if (k < 0 || k > N) return false;
-    const cx = (ax ? roadPos(k) : roadPos(row)) - f[0] * 14,
-      cz = (ax ? roadPos(row) : roadPos(k)) - f[1] * 14;
-    if (Math.hypot(cx - v.pos.x, cz - v.pos.z) < 55 || (!G.hidden(cx, cz) && Math.hypot(cx - v.pos.x, cz - v.pos.z) < 85)) return false;
-    let n = 0;
-    for (const o of [-5.2, 0, 5.2].slice(0, Math.ceil(G.wanted) > 4 ? 3 : 2)) {
-      const x = cx + r[0] * o,
-        z = cz + r[1] * o;
-      if (G.traffic.list.some((q) => Math.hypot(q.pos.x - x, q.pos.z - z) < 4.5)) continue;
-      const c = new Vehicle(G, 'police', x, 0.05, z, Math.atan2(r[0], r[1]) + R_() * 0.3);
-      Object.assign(c, { siren: true, block: true, crewOut: true, touched: true, ai: { cop: 1, target: tgt, cruise: 0 } });
-      G.traffic.list.push(c);
-      this.officer(x + f[0] * 2.4, z + f[1] * 2.4);
-      n++;
+      sp = Math.hypot(v.vel.x, v.vel.z) || 1,
+      n = city.nearest(v.pos.x, v.pos.z);
+    if (!n || n.d > n.e.w / 2 + 2) return false;
+    const q = n.e.path.at(n.s),
+      fwd = q.fx * v.vel.x + q.fz * v.vel.z > 0;
+    let e = n.e,
+      node = fwd ? e.b : e.a,
+      left = 125 - (fwd ? e.path.len - n.s : n.s),
+      d = [((fwd ? 1 : -1) * v.vel.x) / sp, ((fwd ? 1 : -1) * v.vel.z) / sp],
+      at = null;
+    d = [v.vel.x / sp, v.vel.z / sp];
+    for (let k = 0; k < 12 && !at; k++) {
+      const L = city.at[node]
+        .filter((o) => o !== e)
+        .map((o) => {
+          const out = o.a === node,
+            p = o.path.at(out ? 0.5 : o.path.len - 0.5),
+            s = out ? 1 : -1;
+          return { o, out, f: [p.fx * s, p.fz * s], k: (p.fx * d[0] + p.fz * d[1]) * s };
+        })
+        .sort((x, y) => y.k - x.k);
+      if (!L.length || L[0].k < 0.2) return false;
+      const b = L[0];
+      if (left < b.o.path.len && b.o.path.len > 26) {
+        const s = Math.min(b.o.path.len - 13, Math.max(13, left)),
+          p = b.o.path.at(b.out ? s : b.o.path.len - s),
+          m = b.out ? 1 : -1;
+        at = { x: p.x, z: p.z, f: [p.fx * m, p.fz * m], w: b.o.w };
+      }
+      left -= b.o.path.len;
+      e = b.o;
+      node = b.out ? e.b : e.a;
+      d = b.f;
     }
-    if (n) G.hud.msg('Roadblock ahead', 2.2, 'warn');
-    return n > 0;
+    if (!at) return false;
+    const D = Math.hypot(at.x - v.pos.x, at.z - v.pos.z);
+    if (D < 55 || (!G.hidden(at.x, at.z) && D < 85)) return false;
+    const [fx, fz] = at.f,
+      m = Math.max(1, Math.min(Math.ceil(G.wanted) > 4 ? 3 : 2, Math.floor((at.w + 1.5) / 5)));
+    let c = 0;
+    for (let i = 0; i < m; i++) {
+      const o = (i - (m - 1) / 2) * 5.2,
+        x = at.x - fz * o,
+        z = at.z + fx * o;
+      if (G.traffic.list.some((q) => Math.hypot(q.pos.x - x, q.pos.z - z) < 4.5)) continue;
+      const u = new Vehicle(G, 'police', x, 0.05, z, Math.atan2(-fz, fx) + R_() * 0.3);
+      Object.assign(u, { siren: true, block: true, crewOut: true, touched: true, ai: { cop: 1, target: tgt, cruise: 0 } });
+      G.traffic.list.push(u);
+      this.officer(x + fx * 2.4, z + fz * 2.4);
+      c++;
+    }
+    if (c) G.hud.msg('Sekatan jalan di depan', 2.2, 'warn');
+    return c > 0;
   }
   // ----- helicopter -----
   scramble() {
@@ -514,7 +520,7 @@ export class Combat {
     g.position.set(G.focus.x + Math.cos(a) * 190, 70, G.focus.z + Math.sin(a) * 190);
     this.heli = { g, rot, tail, cone, spot, hp: 420, vel: new V3(), a, fire: 3 };
     this.ht = 0;
-    G.hud.msg('Police helicopter overhead', 2.5, 'warn');
+    G.hud.msg('Helikopter polis dah sampai', 2.5, 'warn');
   }
   fly(dt, w) {
     const G = this.G,

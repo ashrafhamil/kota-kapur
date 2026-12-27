@@ -1,80 +1,71 @@
+// Jobs around town: markers, targets, the route on the map, timers and pay.
 import * as THREE from 'three';
-import { N, roadPos, blockPos, CURB } from './layout.js';
-import { route } from './nav.js';
-import { JOBS } from './jobs.js';
+import { city, CURB } from './city.js';
+import { shop } from './spots.js';
+import { Human, PEDS } from './people.js';
+import { Vehicle } from './vehicles.js';
 const near = (a, b, r) => Math.hypot(a.x - b.x, a.z - b.z) < r,
-  node = (i, j) => ({ x: roadPos(i), z: roadPos(j) });
+  FARES = 4;
+// a lap of the main roads: rough places, snapped to the road they are on
+const LAP = [
+  [-250, -300], [-90, -440], [160, -330], [430, -200], [610, 20], [420, 260], [180, 220], [-60, 330], [-240, 130],
+];
+const onRoad = ([x, z]) => {
+  const q = city.edges.filter((e) => e.r).reduce(
+    (b, e) => {
+      const n = e.path.near(x, z);
+      return n.d < b.d ? { d: n.d, e, s: n.s } : b;
+    },
+    { d: 1e9 },
+  );
+  return q.e.path.at(q.s);
+};
 export class Missions {
   constructor(G) {
     this.G = G;
     this.cur = null;
-    this.done = JSON.parse(localStorage.getItem('oc_done') || '{}');
+    this.done = JSON.parse(localStorage.getItem('kk_done') || '{}');
     this.route = null;
+    const at = (x, z) => {
+      const k = city.kerb(x, z);
+      return { x: k.px, z: k.pz, k };
+    };
     this.starts = [
-      {
-        id: 'deliver',
-        name: 'Rush Delivery',
-        c: '#53d769',
-        x: blockPos(3) - 20,
-        z: blockPos(3) + 40.4,
-        info: 'Three packages, one clock. Any car will do.',
-      },
-      {
-        id: 'race',
-        name: 'Midnight Circuit',
-        c: '#ff9d2e',
-        x: blockPos(4) + 10,
-        z: blockPos(5) - 40.4,
-        info: 'Hit every checkpoint before time runs out.',
-      },
-      {
-        id: 'heat',
-        name: 'Turn Up the Heat',
-        c: '#ff4d4d',
-        x: blockPos(1) + 40.4,
-        z: blockPos(2) + 5,
-        info: 'Get to 3 stars, then lose the cops.',
-      },
-      {
-        id: 'boost',
-        name: 'Boost Job',
-        c: '#5fb4ff',
-        x: blockPos(5) + 40.4,
-        z: blockPos(2) - 8,
-        info: 'Bring a supercar to the garage in one piece.',
-      },
-      ...Object.values(JOBS).map((j) => ({ ...j.marker })),
+      { id: 'deliver', name: 'Hantar Tauge Ayam', c: '#53d769', ...at(-10, 40), pay: 900, info: 'Tiga bungkus, satu jam pasir. Kereta apa pun boleh.' },
+      { id: 'race', name: 'Pusing Satu Ipoh', c: '#ff9d2e', ...at(-240, 130), pay: 1500, info: 'Lalu semua titik sebelum masa habis.' },
+      { id: 'heat', name: 'Kasi Panas', c: '#ff4d4d', ...at(170, 190), pay: 1800, info: 'Naikkan kepanasan sampai tiga, lepas tu hilangkan diri.' },
+      { id: 'boost', name: 'Tempahan Khas', c: '#5fb4ff', ...at(90, -60), pay: 3000, info: 'Bawa kereta sport ke bengkel Abang Lan. Jangan calar.' },
+      { id: 'taxi', name: 'Syif Teksi', c: '#ffe066', ...at(-420, 40), pay: 1200, info: `${FARES} penumpang. Berhenti tepi mereka, jaga teksi tu.` },
     ];
     this.way = null;
-    const g = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true),
-      mk = (this.mk = (c) => {
-        const m = new THREE.Mesh(
-          g,
-          new THREE.ShaderMaterial({
-            transparent: true,
-            depthWrite: false,
-            side: THREE.DoubleSide,
-            blending: THREE.AdditiveBlending,
-            uniforms: { c: { value: new THREE.Color(c) } },
-            vertexShader:
-              'varying float h; void main(){ h=position.y+.5; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-            fragmentShader: 'uniform vec3 c; varying float h; void main(){ gl_FragColor=vec4(c*1.4,pow(1.-h,2.2)*.75+step(h,.03)*.5); }',
-          }),
-        );
-        G.scene.add(m);
-        return m;
-      });
+    const g = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true);
+    this.mk = (c) => {
+      const m = new THREE.Mesh(
+        g,
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          uniforms: { c: { value: new THREE.Color(c) } },
+          vertexShader: 'varying float h; void main(){ h=position.y+.5; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+          fragmentShader: 'uniform vec3 c; varying float h; void main(){ gl_FragColor=vec4(c*1.2,pow(1.-h,3.)*.45+step(h,.03)*.5); }',
+        }),
+      );
+      G.scene.add(m);
+      return m;
+    };
     for (const s of this.starts) {
-      s.m = mk(s.c);
-      s.m.position.set(s.x, CURB + 1, s.z);
-      s.m.scale.set(1.2, 2, 1.2);
+      s.m = this.mk(s.c);
+      s.m.position.set(s.x, CURB + 0.6, s.z);
+      s.m.scale.set(1.2, 1.2, 1.2);
     }
-    this.mark = mk('#ffd23f');
+    this.mark = this.mk('#ffd23f');
     this.mark.visible = false;
   }
   blips() {
     const c = this.cur,
-      w = this.way ? [{ ...this.way, c: '#c86bff' }] : [];
+      w = this.way ? [{ ...this.way, c: '#f0a032' }] : [];
     if (!c)
       return w.concat(
         this.starts.map((s) => ({ x: s.x, z: s.z, c: s.c, sq: 1 })),
@@ -93,75 +84,41 @@ export class Missions {
     }
     this.rt = 0;
   }
-  // the way to the mission's target, or to the player's own waypoint; boats go straight there
+  // the way to the job's target, or to the player's own waypoint
   gps() {
-    const t = this.cur?.t || this.way,
-      p = this.G.player;
-    this.route = !t
-      ? null
-      : p.car?.spec.boat
-        ? [
-            [p.pos.x, p.pos.z],
-            [t.x, t.z],
-          ]
-        : route(p.pos, t);
+    const t = this.cur?.t || this.way;
+    this.route = t ? city.route(this.G.player.pos, t) : null;
   }
   // set a waypoint, or clear it by choosing the same place again; markers close by are picked exactly
   waypoint(x, z) {
-    const G = this.G,
-      q = { x, z };
+    const q = { x, z };
     if (this.way && near(this.way, q, 22)) this.way = null;
     else {
       const m = this.blips().find((b) => near(b, q, 18));
       this.way = m ? { x: m.x, z: m.z } : q;
     }
     this.gps();
-    G.audio.blip(this.way ? 700 : 400);
+    this.G.audio.blip(this.way ? 700 : 400);
   }
   start(s) {
     const G = this.G,
-      L = (a, k) => {
-        let i = Math.floor(Math.random() * N),
-          j = Math.floor(Math.random() * N);
-        return Math.abs(blockPos(i) - a.x) + Math.abs(blockPos(j) - a.z) < 180 && k < 30
-          ? L(a, k + 1)
-          : { x: roadPos(i) + 7.2, z: blockPos(j) + 8 };
-      };
-    const c = (this.cur = { s, id: s.id, n: 0 });
+      c = (this.cur = { s, id: s.id, n: 0 });
     G.hud.big_(s.name, s.info, 'mis');
     G.audio.blip(520);
-    if (JOBS[s.id]) JOBS[s.id].begin(this, c);
     if (s.id === 'deliver') {
       c.stops = [];
-      let a = s;
-      for (let i = 0; i < 3; i++) c.stops.push((a = L(a, 0)));
-      c.time = 130;
+      for (let i = 0, a = s; i < 3; i++) c.stops.push((a = city.kerbFrom(a, 180, 420)));
+      c.time = 140;
       this.target(c.stops[0], 4);
-    }
-    if (s.id === 'race') {
-      c.stops = [
-        [5, 5],
-        [5, 3],
-        [6, 3],
-        [6, 1],
-        [3, 1],
-        [3, 4],
-        [1, 4],
-        [1, 6],
-        [4, 6],
-        [5, 5],
-      ].map((a) => node(...a));
-      c.time = 125;
-      this.target(c.stops[0], 8);
-    }
-    if (s.id === 'heat') {
-      c.time = 200;
-      this.target(null);
-    }
-    if (s.id === 'boost') {
+    } else if (s.id === 'race') {
+      c.stops = LAP.map(onRoad);
       c.time = 210;
+      this.target(c.stops[0], 9);
+    } else if (s.id === 'taxi') this.cab(c, s);
+    else {
+      c.time = s.id === 'heat' ? 220 : 240;
+      c.gar = shop('custom').kerb;
       this.target(null);
-      c.gar = { x: blockPos(0), z: blockPos(1) - 28 };
     }
   }
   end(win, why) {
@@ -170,21 +127,67 @@ export class Missions {
     this.cur = null;
     this.mark.visible = false;
     this.rt = 0;
-    JOBS[c.id]?.clean(c);
+    c.who?.remove();
+    if (c.cab && !c.cab.dead) c.cab.keep = false;
     G.hud.obj('');
     if (c.id === 'story') G.story.over(win);
     if (win) {
-      const n =
-        c.pay ||
-        { deliver: 1500, race: 2500, heat: 3000, boost: 5000, taxi: JOBS.taxi.pay, harbour: JOBS.harbour.pay }[c.id] +
-          Math.round((c.time || 0) * 12);
+      const n = c.id === 'story' ? c.pay : c.s.pay + Math.round((c.time || 0) * 8);
       G.pay(n);
       if (c.id !== 'story') this.done[c.id] = (this.done[c.id] || 0) + 1;
-      localStorage.setItem('oc_done', JSON.stringify(this.done));
-      G.hud.big_('Mission passed', '+$' + n.toLocaleString('en-US'), 'win');
+      localStorage.setItem('kk_done', JSON.stringify(this.done));
+      G.hud.big_('Settle', '+RM' + n.toLocaleString('en-US'), 'win');
       G.audio.cash();
-    } else G.hud.big_('Mission failed', why || '', 'bad');
+    } else G.hud.big_('Tak Jadi', why || '', 'bad');
     this.cool = 4;
+  }
+  // ----- taxi shift -----
+  cab(c, s) {
+    const G = this.G,
+      k = s.k;
+    c.time = 110;
+    c.fare = 1;
+    G.traffic.clear(k.x, k.z);
+    const v = (c.cab = new Vehicle(G, 'taxi', k.x, 0.05, k.z, k.yaw));
+    v.keep = v.touched = true;
+    G.traffic.list.push(v);
+    this.call(c, s);
+  }
+  call(c, from) {
+    c.at = city.kerbFrom(from, 150, 420);
+    c.riding = false;
+    const h = (c.who = new Human(this.G, PEDS[Math.floor(Math.random() * PEDS.length)]));
+    h.pos.set(c.at.px, CURB, c.at.pz);
+    h.yaw = Math.atan2(c.at.x - c.at.px, c.at.z - c.at.pz);
+    h.place();
+  }
+  fares(c, dt) {
+    const G = this.G,
+      v = c.cab,
+      p = G.player;
+    c.who?.locomotion(0, dt);
+    if (v.health <= 0 || v.dead) return this.end(false, 'Teksi dah hancur');
+    const t = p.car === v ? c.at : v.pos;
+    if (c.t !== t) this.target(t, 4.5);
+    this.mark.position.x = t.x;
+    this.mark.position.z = t.z;
+    if (p.car !== v) return 'Naik teksi';
+    if (near(v.pos, c.at, 6.5) && Math.abs(v.speed) < 1.5) {
+      G.audio.door();
+      c.time += 45;
+      if (!c.riding) {
+        c.who.remove();
+        c.who = null;
+        c.riding = true;
+        c.at = city.kerbFrom(c.at, 200, 480);
+      } else {
+        G.audio.cash();
+        G.pay(90);
+        if (++c.fare > FARES) return this.end(true);
+        this.call(c, c.at);
+      }
+    }
+    return `${c.riding ? 'Hantar' : 'Ambil'} penumpang ${Math.min(c.fare, FARES)} / ${FARES}`;
   }
   frame(dt) {
     const G = this.G,
@@ -200,7 +203,7 @@ export class Missions {
     if (this.way && near(p.pos, this.way, p.car ? 14 : 5)) {
       this.way = null;
       this.rt = 0;
-      G.hud.msg('You have arrived', 2);
+      G.hud.msg('Dah sampai', 2);
     }
     this.rt = (this.rt || 0) - dt;
     if (this.rt <= 0) {
@@ -208,41 +211,33 @@ export class Missions {
       this.gps();
     }
     if (!c) {
-      for (const s of this.starts)
-        if (near(p.pos, s, p.car ? 5.5 : 2) && !this.cool) {
-          this.hint = `<k>E</k> ${s.name}`;
-          if (G.I.hit('KeyE')) this.start(s);
-        }
+      if (!G.places.in)
+        for (const s of this.starts)
+          if (near(p.pos, s, p.car ? 5.5 : 2) && !this.cool) {
+            this.hint = `<k>E</k> ${s.name}`;
+            if (G.I.hit('KeyE')) this.start(s);
+          }
       return;
     }
     if (c.id === 'story') {
-      if (!G.story.scene && G.I.hit('KeyX')) return this.end(false, 'Abandoned');
+      if (!G.story.scene && G.I.hit('KeyX')) return this.end(false, 'Kau tarik diri');
       return G.story.run(dt);
     }
-    if (!c.wait) c.time -= dt;
-    const cl = c.wait
-      ? ''
-      : `<em class="${c.time < 20 ? 'low' : ''}">${Math.floor(c.time / 60)}:${String(Math.max(0, Math.floor(c.time % 60))).padStart(2, '0')}</em>`;
-    if (c.time <= 0) return this.end(false, 'Out of time');
-    if (G.I.hit('KeyX')) return this.end(false, 'Abandoned');
-    if (JOBS[c.id]) {
-      const t = JOBS[c.id].step(this, c, dt);
-      if (this.cur) {
-        G.hud.obj(t + ' ' + cl);
-        this.mark.position.x = c.t.x;
-        this.mark.position.z = c.t.z;
-      }
-      return;
-    } // the cab or boat can roll or drift
+    c.time -= dt;
+    if (c.time <= 0) return this.end(false, 'Masa habis');
+    if (G.I.hit('KeyX')) return this.end(false, 'Kau tarik diri');
+    const cl = `<em class="${c.time < 20 ? 'low' : ''}">${Math.floor(c.time / 60)}:${String(Math.max(0, Math.floor(c.time % 60))).padStart(2, '0')}</em>`;
+    let t = '';
+    if (c.id === 'taxi') t = this.fares(c, dt);
     if (c.stops) {
       if (near(p.pos, c.t, c.r + (p.car ? 2 : 0))) {
         c.n++;
         G.audio.blip(880);
         if (c.n >= c.stops.length) return this.end(true);
-        c.time += c.id === 'deliver' ? 28 : 5;
+        c.time += c.id === 'deliver' ? 30 : 6;
         this.target(c.stops[c.n], c.r);
       }
-      G.hud.obj(`${c.id === 'race' ? 'Checkpoint' : 'Deliver package'} ${c.n + 1} / ${c.stops.length} ${cl}`);
+      t = `${c.id === 'race' ? 'Titik' : 'Hantar bungkusan'} ${c.n + 1} / ${c.stops.length}`;
     }
     if (c.id === 'heat') {
       if (!c.hot && G.wanted >= 3) {
@@ -250,24 +245,24 @@ export class Missions {
         G.audio.blip(700);
       }
       if (c.hot && G.wanted <= 0) return this.end(true);
-      G.hud.obj((c.hot ? 'Lose the cops' : 'Cause trouble until you have 3 stars') + ' ' + cl);
+      t = c.hot ? 'Hilangkan diri dari polis' : 'Buat kacau sampai kepanasan tiga';
     }
     if (c.id === 'boost') {
-      const v = p.car;
-      if (!this.G.traffic.list.some((x) => x.hero && x.driver !== 'net' && x.health > 35))
-        this.G.traffic.randomSpawn(30, 190, Math.random() < 0.5 ? 'wedge' : 'hypercar');
-      /* always one to find */ if (!!(v && v.hero) !== c.have) {
-        c.have = !!(v && v.hero);
-        this.target(c.have ? c.gar : null, 6);
+      const v = p.car,
+        have = !!v?.hero;
+      // always one to find
+      if (!G.traffic.list.some((x) => x.hero && x.health > 35)) G.traffic.randomSpawn(30, 190, Math.random() < 0.5 ? 'concept' : 'hypercar');
+      if (have !== c.have) {
+        c.have = have;
+        this.target(have ? c.gar : null, 6);
       }
-      if (c.have && near(p.pos, c.gar, 7) && Math.abs(v.speed) < 4) {
-        if (v.health < 35) return this.end(false, 'The car is a wreck');
+      if (have && near(p.pos, c.gar, 7) && Math.abs(v.speed) < 4) {
+        if (v.health < 35) return this.end(false, 'Kereta dah jadi besi buruk');
         c.time += v.health * 0.8;
         return this.end(true);
       }
-      G.hud.obj(
-        (c.have ? `Deliver the ${v.name} · condition ${Math.round(v.health)}%` : 'Find a supercar (gold dots on the map)') + ' ' + cl,
-      );
+      t = have ? `Bawa ${v.name} ke bengkel · keadaan ${Math.round(v.health)}%` : 'Cari kereta sport (titik emas dalam peta)';
     }
+    if (this.cur) G.hud.obj(t + ' ' + cl);
   }
 }

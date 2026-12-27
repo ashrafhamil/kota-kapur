@@ -2,289 +2,230 @@
 import * as THREE from 'three';
 import { Human } from './people.js';
 import { Vehicle } from './vehicles.js';
-import { HALF, HW, CURB, SEA, AIR, PIER, blockPos, roadPos, hwPath, LINKS } from './layout.js';
+import { city, CURB } from './city.js';
+import { shop } from './spots.js';
 const V3 = THREE.Vector3,
   near = (a, b, r) => Math.hypot(a.x - b.x, a.z - b.z) < r,
   $ = (s) => document.querySelector(s);
 const WHO = {
-  mara: ['Mara Finch', 'Female_Adult_05'],
-  dez: ['Dez', 'Male_Adult_05'],
-  lin: ['Lin Okada', 'Business_Female_01'],
-  crane: ['Victor Crane', 'Business_Male_02'],
+  melati: ['Kak Melati', 'Female_Adult_05'],
+  lan: ['Abang Lan', 'Male_Adult_05'],
+  mimi: ['Mimi', 'Business_Female_01'],
+  rimau: ['Bos Rimau', 'Business_Male_02'],
 };
-const HOME = { x: blockPos(3) + 24, z: blockPos(3) + 40.5 },
-  WEAR = { x: blockPos(4) - 15, z: blockPos(2) + 40.4 },
-  SHOP = { x: blockPos(2) + 15, z: blockPos(3) + 44 },
-  YARD = { x: blockPos(2) + 21, z: blockPos(3) + 40.3 },
-  DOCK = { x: PIER.x, z: PIER.z1 - 6 },
-  GATE = { x: 484, z: -158 },
-  HANGAR = { x: 562, z: 20 },
-  PLAZA = { x: blockPos(4), z: blockPos(3) };
-export const CHAPTERS = [
-  {
-    name: 'New in Town',
-    at: HOME,
-    who: 'mara',
-    pay: 1000,
-    steps: [
-      {
-        scene: [
-          ['mara', 'You made it. I was starting to think the bus drove into the sea.'],
-          ['you', 'Mara. It has been a while.'],
-          ['mara', 'Six years. The shop is still mine, for now. A man called Victor Crane wants the whole block.'],
-          ['mara', 'My delivery van is parked down the road. Bring it to the shop and we can talk properly.'],
-        ],
-      },
-      { take: 'van', x: roadPos(5) + 7.4, z: blockPos(4) - 6, yaw: 0, paint: 0xe9e9e6, text: "Get Mara's van" },
-      { drive: { x: WEAR.x, z: WEAR.z + 5 }, text: 'Drive the van to Finch Outfitters' },
-      {
-        scene: [
-          ['mara', 'Not a scratch. Well, not many.'],
-          ['you', 'So who is Crane?'],
-          ['mara', 'He lends money to people who cannot pay it back, then takes what they own. I signed one of his papers.'],
-          ['mara', 'Go and see Dez at Bay Customs. Tell him I sent you.'],
-        ],
-        who: 'mara',
-        at: WEAR,
-      },
-    ],
-  },
-  {
-    name: 'Repossession',
-    at: YARD,
-    who: 'dez',
-    pay: 2500,
-    steps: [
-      {
-        scene: [
-          ['dez', "Mara's friend, right? She says you can drive."],
-          ['you', 'I can drive.'],
-          ['dez', 'Crane took a car from me last month. An Aurion. It sits in his lot on the west side with an alarm on it.'],
-          ['dez', 'I want it back. The police will not see it my way, so lose them before you come here.'],
-        ],
-      },
-      {
-        take: 'concept',
-        x: blockPos(0) + 4,
-        z: blockPos(1) + 6,
-        yaw: 1.2,
-        paint: 0xe07a08,
-        text: "Take the Aurion from Crane's lot",
-        stars: 2,
-      },
-      { lose: 1, text: 'Lose the police' },
-      { drive: SHOP, text: 'Bring the Aurion to Bay Customs' },
-      {
-        scene: [
-          ['dez', 'There she is. I missed that sound.'],
-          ['you', 'Crane will know it was you.'],
-          ['dez', 'Good. He moves his cash by sea. There are crates off the pier tonight, and nobody watching them.'],
-        ],
-        who: 'dez',
-        at: YARD,
-      },
-    ],
-  },
-  {
-    name: 'Low Tide',
-    at: DOCK,
-    who: 'dez',
-    pay: 4000,
-    steps: [
-      {
-        scene: [
-          ['dez', 'Three crates, floating past the pier. His crew picks them up at dawn.'],
-          ['you', 'And we pick them up now.'],
-          ['dez', 'Take one of the boats at the dock. Drive right over a crate and hook it.'],
-        ],
-      },
-      { boat: 1, text: 'Board a boat at the dock' },
-      {
-        collect: [
-          [-70, 560],
-          [90, 640],
-          [215, 545],
-        ],
-        text: 'Pick up the crates',
-      },
-      { drive: { x: PIER.x, z: PIER.z1 + 24 }, r: 14, text: 'Bring the crates back to the dock', boatToo: 1 },
-      {
-        scene: [
-          ['dez', 'This is more than money. Look, receipts. Names, dates, every shop he has squeezed.'],
-          ['you', 'Who wrote them?'],
-          ['dez', 'His accountant. Lin Okada. Mara says she lands tonight and wants out.'],
-        ],
-        who: 'dez',
-        at: DOCK,
-      },
-    ],
-  },
-  {
-    name: 'Arrivals',
-    at: { x: WEAR.x + 6, z: WEAR.z },
-    who: 'mara',
-    pay: 5000,
-    steps: [
-      {
-        scene: [
-          ['mara', 'Lin called me. She has the ledger, the real one, and Crane knows it.'],
-          ['mara', 'She is at the airport. Take the exit off the highway and bring her to the safehouse.'],
-          ['you', "And if Crane's people are there first?"],
-          ['mara', 'Then drive faster than they do.'],
-        ],
-      },
-      { meet: 'lin', ...GATE, text: 'Pick up Lin at the airport terminal' },
-      {
-        scene: [['lin', "You are Mara's friend? Then please, go. He owns two officers and they are looking for me."]],
-        who: 'lin',
-        at: GATE,
-      },
-      { stars: 3, lose: 1, text: "Lose Crane's police", car: 1 },
-      { drive: { x: HOME.x - 8, z: HOME.z + 5 }, text: 'Take Lin to the safehouse' },
-      {
-        scene: [
-          ['lin', 'It is all in here. Every loan, every threat, every payment to the police.'],
-          ['you', 'Will that be enough?'],
-          ['lin', 'Not without his signature. He keeps the originals with him, at the plaza, with five armed men.'],
-        ],
-        who: 'lin',
-        at: HOME,
-      },
-    ],
-  },
-  {
-    name: 'Hostile Takeover',
-    at: { x: HOME.x + 4, z: HOME.z },
-    who: 'lin',
-    pay: 7000,
-    steps: [
-      {
-        scene: [
-          ['lin', 'Five guards around the monument. They will shoot when they see you.'],
-          ['you', 'Then I will see them first.'],
-          ['lin', 'Use cover. Crouch behind the benches and cars, and buy something better than a pistol if you can.'],
-        ],
-      },
-      {
-        fight: [
-          [-9, -9],
-          [9, -8],
-          [-11, 6],
-          [10, 9],
-          [0, 12],
-        ],
-        ...PLAZA,
-        text: "Deal with Crane's guards at the plaza",
-      },
-      { go: { x: PLAZA.x - 6, z: PLAZA.z + 9.5 }, r: 3, text: 'Pick up the signed contracts' },
-      {
-        scene: [
-          ['crane', 'You are the one who has been stealing from me.'],
-          ['you', 'Returning things, mostly.'],
-          ['crane', 'Keep the paper. I have a plane waiting, and a much faster car than yours.'],
-        ],
-        who: 'crane',
-        at: { x: PLAZA.x - 8, z: PLAZA.z + 20 },
-      },
-    ],
-  },
-  {
-    name: 'Last Flight Out',
-    at: { x: SHOP.x + 14, z: YARD.z },
-    who: 'dez',
-    pay: 15000,
-    steps: [
-      {
-        scene: [
-          ['dez', 'Crane is on the ring highway. One lap to throw off anyone behind him, then the airport.'],
-          ['you', 'Then he does not get to finish the lap.'],
-          ['dez', 'Take mine. Ram him, shoot his tyres, I do not mind. Just stop that car.'],
-        ],
-      },
-      { take: 'hypercar', x: roadPos(6) + 7.4, z: blockPos(6) - 8, yaw: 0, paint: 0x0b3f8f, text: "Get Dez's Null Zero" },
-      { chase: 1, text: "Stop Crane's car on the highway" },
-      {
-        scene: [
-          ['crane', 'All right! All right. You have the ledger, you have the contracts. What do you want?'],
-          ['you', 'The block. Signed back to everyone you took it from.'],
-          ['mara', 'It is over, Victor. Half the city is going to read that ledger tomorrow.'],
-          ['mara', 'Come by the shop later. Your next outfit is on the house. Welcome home.'],
-        ],
-        who: 'mara',
-        also: 'crane',
-        here: 1,
-      },
-    ],
-  },
-  {
-    name: 'Loose Ends',
-    at: { x: HOME.x + 9, z: HOME.z },
-    who: 'lin',
-    pay: 12000,
-    steps: [
-      {
-        scene: [
-          ['lin', 'Crane is talking, but the two officers he paid are not. They want the ledger gone before anyone reads it.'],
-          ['you', 'So we hand it over today.'],
-          ['lin', 'A judge is flying in. I will meet her at the airport. You bring the ledger, because they will be watching me.'],
-          ['lin', 'Dez left you a car they have never seen. It will not fool them for long.'],
-        ],
-      },
-      { take: 'coupe', x: roadPos(2) + 7.4, z: blockPos(4) - 8, yaw: 0, paint: 0x5d6b72, text: "Get Dez's clean car" },
-      { stars: 4, lose: 1, text: 'Lose the officers looking for the ledger', car: 1 },
-      { drive: { x: GATE.x - 6, z: GATE.z }, text: 'Take the ledger to the airport' },
-      {
-        scene: [
-          ['lin', "The judge is inside, and the ledger is safe with her. But the last of Crane's men are waiting by the hangars."],
-          ['you', 'For us?'],
-          ['lin', 'For his plane. It is full of money that belongs to half of this city.'],
-        ],
-        who: 'lin',
-        at: GATE,
-      },
-      {
-        fight: [
-          [-8, -9],
-          [7, -10],
-          [-10, 5],
-          [9, 7],
-          [0, 11],
-          [2, -15],
-        ],
-        ...HANGAR,
-        cover: [
-          [-13, -21, 0.3],
-          [-3, -24, 1.4],
-          [9, -20, -0.2],
-          [-15, -4, 1.5],
-          [-1, -3, 0.5],
-          [13, -1, 1.2],
-          [3, 4, -0.3],
-          [-15, 14, 0.2],
-        ],
-        text: "Stop Crane's men by the hangars",
-      },
-      { go: { x: HANGAR.x - 6, z: HANGAR.z + 14 }, r: 3, text: 'Pick up the keys to the plane' },
-      {
-        scene: [
-          ['lin', 'It is all here. The judge will see that it goes back to the shops.'],
-          ['mara', 'I have had the sign repainted already. Finch Outfitters, and no small print.'],
-          ['you', 'What happens to you now, Lin?'],
-          ['lin', 'Mara needs someone who can count. And you need somewhere to park all those cars.'],
-        ],
-        who: 'lin',
-        also: 'mara',
-        at: { x: HANGAR.x - 6, z: HANGAR.z + 14 },
-      },
-    ],
-  },
-];
+export const COUNT = 6;
+// every place is found on the map when the game starts, so the story follows the streets
+const CHAPTERS = (G) => {
+  const spot = (x, z) => {
+      const k = city.kerb(x, z);
+      return { x: k.px, z: k.pz, k };
+    },
+    door = (id, d = 5) => {
+      const s = shop(id);
+      return spot(s.kerb.x + Math.cos(s.yaw) * d, s.kerb.z - Math.sin(s.yaw) * d);
+    },
+    kerb = (q) => ({ x: q.k.x, z: q.k.z }),
+    HOME = door('safe', 9),
+    WEAR = door('wear'),
+    YARD = door('custom', 7),
+    STN = spot(-505, -20),
+    PASAR = spot(330, 120),
+    PADANG = { x: -300, z: -30 },
+    LOT = spot(-150, 180),
+    CAR = spot(120, -200),
+    DEN = { x: G.lockup.x, z: G.lockup.z };
+  return [
+    {
+      name: 'Balik Ipoh',
+      at: HOME,
+      who: 'melati',
+      pay: 1000,
+      steps: [
+        {
+          scene: [
+            ['melati', 'Balik jugak kau akhirnya. Lima tahun kat KL, lupa kampung?'],
+            ['you', 'Aku dengar ada orang kacau kedai kau.'],
+            ['melati', 'Bos Rimau. Dia bagi pinjam semua tauke kat sini, lepas tu dia ambik kedai sekali.'],
+            ['melati', 'Pergi jumpa Abang Lan kat bengkel. Dia tahu nak mula dari mana.'],
+          ],
+        },
+        { drive: kerb(YARD), text: 'Bawa kereta ke bengkel Abang Lan' },
+        {
+          scene: [
+            ['lan', 'Oh, adik Melati. Bawa kereta pandai tak?'],
+            ['you', 'Boleh la.'],
+            ['lan', 'Bagus. Sebab lepas ni kau kena bawa laju.'],
+          ],
+          who: 'lan',
+          at: YARD,
+        },
+      ],
+    },
+    {
+      name: 'Kereta Siapa',
+      at: YARD,
+      who: 'lan',
+      pay: 2500,
+      steps: [
+        {
+          scene: [
+            ['lan', 'Rimau tarik kereta aku bulan lepas. Sekarang dia parking tepi jalan, buat macam harta sendiri.'],
+            ['you', 'Kau nak balik.'],
+            ['lan', 'Ada alarm. Polis mesti datang. Hilangkan diorang dulu, baru balik sini.'],
+          ],
+        },
+        { take: 'concept', x: LOT.k.x, z: LOT.k.z, yaw: LOT.k.yaw, paint: 0xe07a08, text: 'Rembat balik kereta Lan', stars: 2 },
+        { lose: 1, text: 'Hilangkan polis' },
+        { drive: kerb(YARD), text: 'Hantar kereta ke bengkel' },
+        {
+          scene: [
+            ['lan', 'Ha, bunyi tu la yang aku rindu.'],
+            ['you', 'Rimau mesti tahu ni kerja kau.'],
+            ['lan', 'Biar dia tahu. Sekarang pergi jumpa Melati. Ada orang dalam nak bercakap.'],
+          ],
+          who: 'lan',
+          at: YARD,
+        },
+      ],
+    },
+    {
+      name: 'Orang Dalam',
+      at: WEAR,
+      who: 'melati',
+      pay: 4000,
+      steps: [
+        {
+          scene: [
+            ['melati', 'Mimi, akauntan Rimau. Dia pegang buku hutang yang betul, dan dia nak keluar.'],
+            ['melati', 'Dia tunggu kat stesen keretapi. Ambik dia sebelum orang Rimau sampai.'],
+          ],
+        },
+        { meet: 'mimi', x: STN.x, z: STN.z, text: 'Ambik Mimi kat stesen keretapi' },
+        { scene: [['mimi', 'Kau kawan Melati? Jalan, cepat. Ada orang ikut aku dari pejabat.']], who: 'mimi', at: STN },
+        { stars: 3, lose: 1, text: 'Hilangkan polis yang cari Mimi', car: 1 },
+        { drive: kerb(HOME), text: 'Bawa Mimi ke rumah sewa' },
+        {
+          scene: [
+            ['mimi', 'Semua ada dalam ni. Setiap pinjaman, setiap ugutan.'],
+            ['you', 'Cukup ke?'],
+            ['mimi', 'Belum. Geran kedai yang asal ada dengan orang dia. Diorang selalu lepak kat padang.'],
+          ],
+          who: 'mimi',
+          at: HOME,
+        },
+      ],
+    },
+    {
+      name: 'Tengah Padang',
+      at: HOME,
+      who: 'mimi',
+      pay: 6000,
+      steps: [
+        {
+          scene: [
+            ['mimi', 'Lima orang, tengah padang. Nampak kau je diorang tembak.'],
+            ['you', 'Jadi aku kena nampak diorang dulu.'],
+            ['mimi', 'Cangkung belakang peti. Kalau ada duit, beli senjata elok sikit.'],
+          ],
+        },
+        {
+          fight: [
+            [-9, -9],
+            [9, -8],
+            [-11, 6],
+            [10, 9],
+            [0, 12],
+          ],
+          ...PADANG,
+          cover: [
+            [-14, -16, 0.3],
+            [-4, -18, 1.4],
+            [8, -17, -0.2],
+            [-17, -2, 1.5],
+            [-1, -3, 0.5],
+            [15, 0, 1.2],
+            [-12, 15, 0.2],
+            [6, 17, -0.4],
+          ],
+          text: 'Selesaikan orang Rimau kat padang',
+        },
+        { go: { x: PADANG.x - 5, z: PADANG.z + 6 }, r: 3, text: 'Ambik geran kedai' },
+        {
+          scene: [
+            ['rimau', 'Jadi kau la yang curi barang aku.'],
+            ['you', 'Pulangkan. Bukan curi.'],
+            ['rimau', 'Simpanlah kertas tu. Aku ada kereta lagi laju dari kau.'],
+          ],
+          who: 'rimau',
+          at: { x: PADANG.x - 5, z: PADANG.z + 14 },
+        },
+      ],
+    },
+    {
+      name: 'Kejar Rimau',
+      at: YARD,
+      who: 'lan',
+      pay: 9000,
+      steps: [
+        {
+          scene: [
+            ['lan', 'Rimau tengah pusing bandar, kutip duit terakhir sebelum lari ke utara.'],
+            ['you', 'Aku tak bagi dia habis pusing.'],
+            ['lan', 'Pakai kereta aku. Langgar, tembak, aku tak kisah. Janji kereta tu berhenti.'],
+          ],
+        },
+        { take: 'hypercar', x: CAR.k.x, z: CAR.k.z, yaw: CAR.k.yaw, paint: 0x0b3f8f, text: 'Ambik kereta laju Abang Lan' },
+        { chase: 1, text: 'Hentikan kereta Rimau' },
+        {
+          scene: [
+            ['rimau', 'Okey! Okey! Buku ada kat kau, geran pun ada. Nak apa lagi?'],
+            ['you', 'Semua kedai tu. Pulangkan pada tauke dia.'],
+            ['melati', 'Dah habis, Rimau. Esok satu bandar baca buku tu.'],
+          ],
+          who: 'rimau',
+          also: 'melati',
+          here: 1,
+        },
+      ],
+    },
+    {
+      name: 'Hutang Terakhir',
+      at: { x: PASAR.x, z: PASAR.z },
+      who: 'mimi',
+      pay: 12000,
+      steps: [
+        {
+          scene: [
+            ['mimi', 'Rimau dah masuk lokap, tapi baki orang dia nak buku tu hilang malam ni.'],
+            ['you', 'Jadi kita hantar sekarang.'],
+            ['mimi', 'Lan tinggalkan kereta yang diorang tak kenal. Bawa buku ni ke balai.'],
+          ],
+        },
+        { take: 'coupe', x: PASAR.k.x, z: PASAR.k.z, yaw: PASAR.k.yaw, paint: 0x5d6b72, text: 'Naik kereta yang Lan tinggalkan' },
+        { stars: 4, lose: 1, text: 'Hilangkan semua yang mengejar', car: 1 },
+        { drive: kerb(spot(DEN.x, DEN.z)), text: 'Hantar buku ke balai' },
+        {
+          scene: [
+            ['mimi', 'Dah selamat. Semua geran balik pada tuan dia.'],
+            ['melati', 'Papan tanda kedai pun aku dah cat baru.'],
+            ['you', 'Lepas ni kau nak buat apa, Mimi?'],
+            ['mimi', 'Kira duit orang baik pulak. Jom, aku belanja tauge ayam.'],
+          ],
+          who: 'mimi',
+          also: 'melati',
+          at: DEN,
+        },
+      ],
+    },
+  ];
+};
 
 export class Story {
   constructor(G) {
     this.G = G;
     this.m = G.missions.mk('#ffe14d');
-    this.m.scale.set(1.3, 2.4, 1.3);
+    this.list = CHAPTERS(G);
+    this.m.scale.set(1.1, 1.2, 1.1);
     this.cast = {};
     this.foes = [];
     this.crates = [];
@@ -293,16 +234,13 @@ export class Story {
   get n() {
     return this.G.shop.d.story;
   }
-  get list() {
-    return CHAPTERS;
-  }
   get ch() {
-    return CHAPTERS[this.n];
+    return this.list[this.n];
   }
   place() {
     const c = this.ch;
     this.m.visible = !!c;
-    if (c) this.m.position.set(c.at.x, CURB + 1.2, c.at.z);
+    if (c) this.m.position.set(c.at.x, CURB + 0.6, c.at.z);
   }
   blip() {
     return this.ch ? [{ x: this.ch.at.x, z: this.ch.at.z, c: '#ffe14d', sq: 1 }] : [];
@@ -316,7 +254,6 @@ export class Story {
       h.w = Math.random() * 9;
     }
     h.pos.set(x, G.life.ground(x, z), z);
-    if (Math.abs(x - PIER.x) < 2.5 && z > PIER.z0 && z < PIER.z1) h.pos.y = 0.25;
     h.yaw = yaw;
     h.group.visible = true;
     h.place();
@@ -352,7 +289,7 @@ export class Story {
     if (!c) return;
     G.missions.cur = { id: 'story', time: 1e9, s: c, pay: c.pay };
     this.i = -1;
-    G.hud.big_(c.name, 'Chapter ' + (this.n + 1) + ' of ' + CHAPTERS.length, 'mis');
+    G.hud.big_(c.name, 'Bab ' + (this.n + 1) + ' / ' + this.list.length, 'mis');
     this.next();
   }
   over(win) {
@@ -387,22 +324,10 @@ export class Story {
     }
     if (s.drive) M.target(s.drive, s.r || 5.5);
     if (s.go) M.target(s.go, s.r || 3);
-    if (s.boat) M.target({ x: PIER.x, z: PIER.z1 + 11 }, 6);
     if (s.stars) G.crime(s.stars - Math.min(G.wanted, s.stars));
     if (s.meet) {
       this.person(s.meet, s.x - 1.5, s.z, -Math.PI / 2);
       M.target({ x: s.x - 6, z: s.z }, 6);
-    }
-    if (s.collect) {
-      const g = new THREE.BoxGeometry(1.5, 1, 1.5),
-        m = new THREE.MeshStandardMaterial({ color: 0xd9701c, roughness: 0.7 });
-      this.crates = s.collect.map(([x, z]) => {
-        const o = new THREE.Mesh(g, m);
-        o.position.set(x, SEA, z);
-        o.castShadow = true;
-        G.scene.add(o);
-        return { m: o, x, z };
-      });
     }
     if (s.fight) {
       this.foes = s.fight.map(([x, z], i) => {
@@ -436,20 +361,16 @@ export class Story {
       });
     }
     if (s.chase) {
-      const H = hwPath(),
-        f = G.player.pos,
-        n = 8,
-        q = H[n],
-        v = (this.prey = new Vehicle(G, 'wedge', q.x - q.fz * 6.7, 0.1, q.z + q.fx * 6.7, Math.atan2(q.fx, q.fz), {
-          driver: 'npc',
-          paint: 0x0c0d0f,
-        }));
+      const k = city.kerbFrom(G.player.pos, 90, 170),
+        arc = k.side < 0 && k.e.bw ? k.e.bw : k.e.fw,
+        at = Math.min(arc.len - arc.t1 - 6, Math.max(arc.t0 + 2, arc === k.e.fw ? k.s : arc.len - k.s));
+      G.traffic.clear(k.x, k.z);
+      const v = (this.prey = G.traffic.spawn('concept', arc, 0, at, { cruise: 0, panic: true }) || G.traffic.randomSpawn(60, 190, 'concept', { cruise: 0, panic: true }));
+      if (!v) return M.end(false, 'Dia dah hilang');
       v.keep = true;
-      v.name = "Crane's Testa";
-      v.ai = { hw: 1, n, lane: 1, cruise: 0, panic: true };
-      G.traffic.extend(v);
-      G.traffic.list.push(v);
-      this.laps = 0;
+      v.paint.setHex(0x0c0d0f);
+      v.name = 'Kereta Rimau';
+      this.off = false;
     }
   }
   // ----- scenes -----
@@ -480,19 +401,18 @@ export class Story {
     let ox = at.x,
       oz = at.z;
     if (s.here) {
-      const e = Math.max(Math.abs(ox), -oz) > HALF ? 13.5 : 0;
-      if (Math.abs(ox) > HALF && Math.abs(ox) >= -oz) ox += Math.sign(ox) * -e;
-      else if (-oz > HALF) oz += e;
+      const k = city.kerb(ox, oz);
+      ox = k.px;
+      oz = k.pz;
     }
     for (const k in this.cast)
       if (k !== s.who) {
         this.cast[k].remove();
         delete this.cast[k];
       }
-    const pier = Math.abs(ox - PIER.x) < 2 && oz > PIER.z0;
     p.aiming = false;
     p.crouch = false;
-    p.teleport(ox - 1, (pier ? 0.25 : G.life.ground(ox - 1, oz)) + 0.05, oz + 0.1, Math.PI / 2);
+    p.teleport(ox - 1, G.life.ground(ox - 1, oz) + 0.05, oz + 0.1, Math.PI / 2);
     p.cur = p.prev = null;
     p.mv.set(0, 0, 0);
     p.want = Math.PI / 2;
@@ -518,7 +438,7 @@ export class Story {
     c.who = l[0];
     c.t = 1.9 + l[1].length * 0.05;
     c.age = 0;
-    $('#cine b').textContent = l[0] === 'you' ? 'You' : WHO[l[0]][0];
+    $('#cine b').textContent = l[0] === 'you' ? 'Kau' : WHO[l[0]][0];
     $('#cine span').textContent = l[1];
   }
   // camera for scenes: over the listener's shoulder, slowly drifting; the first line opens wide
@@ -574,9 +494,9 @@ export class Story {
       this.m.visible = !!c && !G.over;
       this.m.scale.x = this.m.scale.z = 1.25 + 0.12 * Math.sin(T * 3);
       if (c && near(p.pos, c.at, p.car ? 5.5 : 2.2) && !M.cool && !G.places.in && !p.down) {
-        if (G.wanted > 0) return 'Lose the police first';
+        if (G.wanted > 0) return 'Hilangkan polis dulu';
         if (G.I.hit('KeyE')) this.start();
-        return `<k>E</k> Story: ${c.name}`;
+        return `<k>E</k> Cerita: ${c.name}`;
       }
       return '';
     }
@@ -599,7 +519,7 @@ export class Story {
     }
     let txt = s.text;
     const wreck = this.car && this.car.health <= 0 && !s.fight && !s.go;
-    if (wreck) return M.end(false, 'The car was destroyed');
+    if (wreck) return M.end(false, 'Kereta dah hancur');
     if (s.take) {
       if (v === this.car) {
         if (s.stars) G.crime(s.stars);
@@ -607,44 +527,26 @@ export class Story {
       }
       M.cur.t = this.car.pos;
     } else if (s.drive) {
-      const need = s.boatToo ? v?.spec.boat : this.car ? v === this.car : true;
+      const need = this.car ? v === this.car : true;
       if (this.car && !need) {
-        txt = 'Get back in the ' + this.car.name;
+        txt = 'Naik balik ' + this.car.name;
         if (M.cur.t !== this.car.pos) M.target(this.car.pos, 3);
       } else {
         if (M.cur.t !== s.drive) M.target(s.drive, s.r || 5.5);
-        if (G.wanted > 0 && !s.boatToo) txt = 'Lose the police first';
+        if (G.wanted > 0) txt = 'Hilangkan polis dulu';
         else if (need && near(p.pos, s.drive, (s.r || 5.5) + 1.5) && (!v || Math.abs(v.speed) < 6)) return this.next();
       }
     } else if (s.lose) {
-      if (s.car && !v && this.t < 12) txt = 'Get in a car and lose the police';
+      if (s.car && !v && this.t < 12) txt = 'Cari kereta, lepas tu lari dari polis';
       if (G.wanted <= 0 && this.t > 2) return this.next();
     } else if (s.go) {
       if (!v && near(p.pos, s.go, s.r || 3)) return this.next();
     } else if (s.meet) {
       if (near(p.pos, s, 9) && (!v || Math.abs(v.speed) < 3)) return this.next();
-    } else if (s.boat) {
-      if (v?.spec.boat) return this.next();
-    } else if (s.collect) {
-      const L = this.crates.filter((c) => c.m.visible);
-      for (const c of L) {
-        c.m.position.y = SEA + 0.1 + Math.sin(this.t * 1.3 + c.x) * 0.12;
-        c.m.rotation.y += dt * 0.2;
-        c.m.rotation.z = Math.sin(this.t + c.z) * 0.08;
-        if (near(p.pos, c, 4.5)) {
-          c.m.visible = false;
-          G.audio.blip(880);
-        }
-      }
-      const R = this.crates.filter((c) => c.m.visible);
-      if (!R.length) return this.next();
-      R.sort((a, b) => Math.hypot(a.x - p.pos.x, a.z - p.pos.z) - Math.hypot(b.x - p.pos.x, b.z - p.pos.z));
-      if (M.cur.t !== R[0]) M.target(R[0], 4);
-      txt += ` (${this.crates.length - R.length} of ${this.crates.length})`;
     } else if (s.fight) {
       const n = this.foes.filter((h) => h.hp > 0 && !h.dead).length;
       if (!n) return this.next();
-      txt += ` (${n} left)`;
+      txt += ` (tinggal ${n})`;
       if (M.cur.t && near(p.pos, s, 32)) M.target(null);
     } else if (s.chase) {
       const q = this.prey,
@@ -655,23 +557,19 @@ export class Story {
       M.mark.scale.set(2.6, 4.5, 2.6);
       if (q.ai) {
         if (!this.off && (d < 60 || this.t > 90)) this.off = true;
-        q.ai.cruise = this.off ? Math.max(13, Math.min(33, 37 - d * 0.12)) : 0;
+        q.ai.cruise = this.off ? Math.max(9, Math.min(19, 26 - d * 0.1)) : 0;
         q.ai.panic = true;
-        if (!q.ai.hw) {
-          const g = q.ai;
-          return M.end(false, 'Crane got away');
-        }
       }
       q.touched = true;
-      txt += ` · his car ${Math.max(0, Math.round((q.health - 25) / 0.75))}%`;
+      txt += ` · kereta dia ${Math.max(0, Math.round((q.health - 25) / 0.75))}%`;
       if (q.health <= 25 || !q.driver || q.driver === 'player') {
         q.driver = q.driver === 'player' ? 'player' : null;
         q.ai = null;
         q.health = Math.max(q.health, 12);
         this.off = false;
         if (d < 45 && (!v || Math.abs(v.speed) < 12)) return this.next();
-        txt = "Stop next to Crane's car";
-      } else if (this.off && d > 420) return M.end(false, 'You lost Crane');
+        txt = 'Berhenti sebelah kereta dia';
+      } else if (this.off && d > 420) return M.end(false, 'Rimau dah lepas');
     }
     G.hud.obj(txt);
   }

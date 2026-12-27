@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ms">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -7,7 +7,7 @@
       rel="icon"
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='%23f0c552' d='M1 15V6h4V2h5v6h5v7z'/></svg>"
     />
-    <title>Bay City</title>
+    <title>Kota Kapur</title>
     <style>
       * {
         box-sizing: border-box;
@@ -102,24 +102,42 @@
         font-variant-numeric: tabular-nums;
         opacity: 0.9;
       }
-      #stars {
-        font-size: 25px;
-        letter-spacing: 2px;
-        height: 32px;
+      @keyframes ev {
+        to {
+          opacity: 0.25;
+        }
       }
-      #stars i {
-        font-style: normal;
-        color: #fff2;
-        display: inline-block;
+      #street {
+        position: absolute;
+        left: 26px;
+        bottom: 282px;
+        font-size: 15px;
+        font-weight: 600;
       }
-      #stars i.a {
-        color: #ffd34d;
+      /* police heat: a gauge that fills from cool to hot */
+      #heat {
+        display: flex;
+        gap: 4px;
+        justify-content: flex-end;
+        margin-bottom: 8px;
+        transition: opacity 0.3s;
       }
-      #stars:not(.on):not(.ev) {
-        visibility: hidden;
+      #heat i {
+        width: 30px;
+        height: 9px;
+        transform: skewX(-18deg);
+        background: #0b0d10a0;
       }
-      #stars.ev i.a {
-        animation: b 0.8s steps(2) infinite;
+      #heat i.a:nth-child(1) { background: #f4c84a; }
+      #heat i.a:nth-child(2) { background: #f5a236; }
+      #heat i.a:nth-child(3) { background: #f27a2c; }
+      #heat i.a:nth-child(4) { background: #ea4e28; }
+      #heat i.a:nth-child(5) { background: #d92626; }
+      #heat:not(.on):not(.ev) {
+        opacity: 0;
+      }
+      #heat.ev i.a {
+        animation: ev 0.8s infinite alternate;
       }
       @keyframes b {
         50% {
@@ -622,11 +640,12 @@
     <div id="hud">
       <div id="hurt"></div>
       <canvas id="map" width="230" height="230"></canvas>
+      <div id="street"></div>
       <div id="hp" class="bar"><i></i></div>
       <div id="st" class="bar" style="bottom: 22px"><i></i></div>
       <div id="tr">
-        <div id="stars"></div>
-        <div id="money">$0</div>
+        <div id="heat"></div>
+        <div id="money">RM0</div>
         <div id="clock"></div>
       </div>
       <div id="car">
@@ -646,83 +665,64 @@
       <div id="shop"></div>
       <div id="cine">
         <p><b></b><span></span></p>
-        <small data-keys="{KeyE} to continue">E to continue</small>
+        <small data-keys="{KeyE} untuk teruskan">E untuk teruskan</small>
       </div>
     </div>
-    <input id="say" maxlength="120" placeholder="Message, then Enter" aria-label="Chat message" />
     <div id="menu">
       <div class="in">
-        <h1>Bay City</h1>
+        <h1>Kota Kapur</h1>
         <div id="load">
           <div id="bar"><i></i></div>
-          <div id="tip">Loading</div>
+          <div id="tip">Memuatkan</div>
         </div>
         <div id="ready">
-          <button id="play">Play</button>
-          <div id="online">
-            <div class="r">
-              <div><label for="nm">Your name</label><input id="nm" maxlength="16" /></div>
-              <div><label for="rm">Room code</label><input id="rm" maxlength="12" /></div>
-              <button id="join">Play online</button>
-            </div>
-            <div id="ns">Friends who enter the same code join your city.</div>
-          </div>
+          <button id="play">Main</button>
           <div class="q">
-            Graphics <button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button>
+            Grafik <button data-q="low">Rendah</button><button data-q="medium">Sederhana</button><button data-q="high">Tinggi</button>
           </div>
           <details id="set">
-            <summary>Settings</summary>
+            <summary>Tetapan</summary>
             <div class="s">
-              <label for="vol">Volume</label><input id="vol" type="range" min="0" max="100" /><output id="volv"></output
-              ><label for="sens">Mouse sensitivity</label><input id="sens" type="range" min="20" max="300" step="5" /><output
+              <label for="vol">Bunyi</label><input id="vol" type="range" min="0" max="100" /><output id="volv"></output
+              ><label for="sens">Kelajuan tetikus</label><input id="sens" type="range" min="20" max="300" step="5" /><output
                 id="sensv"
               ></output
-              ><label for="inv">Invert up and down</label><input id="inv" type="checkbox" /><span></span>
+              ><label for="inv">Terbalikkan atas bawah</label><input id="inv" type="checkbox" /><span></span>
             </div>
             <div id="keys"></div>
             <div class="q">
-              <button id="keyreset">Reset keys</button><button id="saveout">Export saved game</button
-              ><button id="savein">Import saved game</button><input id="savefile" type="file" accept=".json,application/json" hidden />
+              <button id="keyreset">Set semula kekunci</button><button id="saveout">Simpan ke fail</button
+              ><button id="savein">Buka dari fail</button><input id="savefile" type="file" accept=".json,application/json" hidden />
             </div>
             <div id="setnote" role="status"></div>
           </details>
           <details open>
-            <summary>Controls</summary>
+            <summary>Kawalan</summary>
             <dl>
               <dt data-keys="{KeyW} {KeyA} {KeyS} {KeyD}">W A S D</dt>
-              <dd>Walk or drive</dd>
-              <dt>Mouse</dt>
-              <dd>Look. Left click punches; hold right click to aim, then left click to shoot</dd>
+              <dd>Jalan atau pandu</dd>
+              <dt>Tetikus</dt>
+              <dd>Pandang. Klik kiri tumbuk; tahan klik kanan untuk acu, klik kiri untuk tembak</dd>
               <dt data-keys="{KeyF}">F</dt>
-              <dd>Enter, steal or leave a car</dd>
+              <dd>Naik, rembat atau keluar kereta</dd>
               <dt data-keys="{ShiftLeft} / {Space}">Shift / Space</dt>
-              <dd>Sprint / jump, handbrake in a car</dd>
+              <dd>Pecut / lompat, brek tangan</dd>
               <dt data-keys="{KeyE}">E</dt>
-              <dd>
-                Start a mission or visit a shop at a coloured marker (yellow is the story), <span data-keys="{KeyX}">X</span> to quit a
-                mission
-              </dd>
-              <dt data-keys="1 to 4, {KeyR}">1 to 4, R</dt>
-              <dd>Change weapon, reload</dd>
+              <dd>Masuk kedai, mula misi</dd>
+              <dt>Rompak</dt>
+              <dd>Dalam kedai, acu senjata pada tauke sampai beg penuh</dd>
+              <dt data-keys="1 - 4, {KeyR}">1 - 4, R</dt>
+              <dd>Tukar senjata, isi peluru</dd>
               <dt data-keys="{KeyC}">C</dt>
-              <dd>Crouch behind cover</dd>
-              <dt>1 to 9</dt>
-              <dd>Choose in shops, the garage and the safehouse</dd>
+              <dd>Cangkung</dd>
               <dt data-keys="{KeyM}, {KeyV}">M, V</dt>
-              <dd>Big map (click it to set a waypoint), change camera</dd>
+              <dd>Peta besar, kamera</dd>
               <dt data-keys="{KeyQ}, {KeyH}">Q, H</dt>
-              <dd>Radio station, horn</dd>
-              <dt data-keys="{KeyG}">G</dt>
-              <dd>Walk into a shop, the bar or the safehouse</dd>
-              <dt>Enter</dt>
-              <dd>Chat when online</dd>
-              <dt>Controller</dt>
-              <dd>
-                Sticks move and look, triggers drive or aim and fire. Y or triangle enters a car, A or cross uses things and sprints, X or
-                square jumps, B or circle crouches
-              </dd>
+              <dd>Radio, hon</dd>
+              <dt data-keys="{KeyX}">X</dt>
+              <dd>Tinggalkan misi</dd>
               <dt data-keys="{KeyT}, {KeyB}, {KeyN}">T, B, N</dt>
-              <dd>Skip time, toggle rain, mute</dd>
+              <dd>Lajukan masa, hujan, senyap</dd>
             </dl>
           </details>
         </div>

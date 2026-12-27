@@ -1,6 +1,9 @@
-import { hwPath, LINKS, AIR, PIER, N, P, RW, HALF, EDGE, BLOCK, blockPos, roadPos, blockKind } from './layout.js';
+// Everything drawn over the game: map, health, police heat, messages.
+import { city } from './city.js';
 const $ = (s) => document.querySelector(s),
-  MAP = { x: 188, z: 60 };
+  SPAN = 1340; // metres across the big map
+// one colour per surface: ground, road, pavement, water, green, building
+const INK = [[74, 74, 66], [205, 199, 184], [98, 96, 88], [58, 108, 122], [76, 104, 62], [46, 47, 48]];
 export class Hud {
   constructor(G) {
     this.G = G;
@@ -8,50 +11,15 @@ export class Hud {
     this.x = this.c.getContext('2d');
     this.shown = 0;
     this.big = false;
-    const S = (this.S = 1.5),
-      W = Math.ceil((EDGE + 460) * 2 * S),
-      m = (this.m = document.createElement('canvas'));
-    m.width = m.height = W;
-    const g = m.getContext('2d');
-    g.scale(S, S);
-    g.translate(EDGE + 460, EDGE + 460);
-    g.fillStyle = '#4b5a3f';
-    g.fillRect(-900, -900, 1800, 1800);
-    g.fillStyle = '#a79873';
-    g.fillRect(-900, EDGE + 8, 1800, 45);
-    g.fillStyle = '#2d5566';
-    g.fillRect(-900, EDGE + 42, 1800, 900);
-    g.fillStyle = '#8b8f90';
-    g.fillRect(AIR.x0, AIR.z0, AIR.x1 - AIR.x0, AIR.z1 - AIR.z0);
-    g.fillStyle = '#23272c';
-    g.fillRect(AIR.rx - 21, AIR.z0 + 16, 42, AIR.z1 - AIR.z0 - 32);
-    g.fillStyle = '#c9ced2';
-    g.fillRect(493, -195, 24, 90);
-    g.fillStyle = '#8a6c4c';
-    g.fillRect(PIER.x - 2.5, PIER.z0, 5, PIER.z1 - PIER.z0 + 10);
-    g.fillRect(PIER.x - 13, PIER.z1 + 9, 26, 5);
-    g.strokeStyle = '#3a4048';
-    g.lineWidth = 21;
-    g.beginPath();
-    hwPath().forEach((q, i) => (i ? g.lineTo(q.x, q.z) : g.moveTo(q.x, q.z)));
-    g.stroke();
-    g.lineWidth = 12;
-    for (const l of LINKS) {
-      g.beginPath();
-      g.moveTo(l[0], l[1]);
-      g.lineTo(l[2], l[3]);
-      g.stroke();
-    }
-    g.fillStyle = '#23272c';
-    g.fillRect(-EDGE, -EDGE, EDGE * 2, EDGE * 2);
-    for (let i = 0; i < N; i++)
-      for (let j = 0; j < N; j++) {
-        const k = blockKind(i, j);
-        g.fillStyle = k === 'park' ? '#50704a' : '#6d7278';
-        g.fillRect(blockPos(i) - BLOCK / 2, blockPos(j) - BLOCK / 2, BLOCK, BLOCK);
-      }
-    g.fillStyle = '#8f959c';
-    for (const b of G.world.buildings) g.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d);
+    // the map is the same one-metre survey the game drives on
+    const { W, H, map, box } = city,
+      m = (this.m = document.createElement('canvas')),
+      d = new ImageData(W, H);
+    for (let i = 0; i < map.length; i++) d.data.set([...INK[map[i]], 255], i * 4);
+    m.width = W;
+    m.height = H;
+    m.getContext('2d').putImageData(d, 0, 0);
+    this.mid = { x: (box.x0 + box.x1) / 2, z: (box.z0 + box.z1) / 2 };
   }
   keys(t) {
     const G = this.G;
@@ -71,19 +39,20 @@ export class Hud {
     clearTimeout(this.bt);
     this.bt = setTimeout(() => (e.className = ''), 3600);
   }
-  // the big map: north is up and one map width is 1290 m, centred on MAP
+  // the big map: north is up
   toggle() {
     this.big = !this.big;
     $('#map').classList.toggle('big', this.big);
     this.c.width = this.c.height = this.big ? 720 : 230;
+    $('#street').style.visibility = this.big ? 'hidden' : '';
     const p = this.G.player.pos;
     this.cur = { x: p.x, z: p.z };
   }
   point(dx, dy) {
-    const k = 1290 / (this.c.clientWidth || 720),
+    const k = SPAN / (this.c.clientWidth || 720),
       q = this.cur;
-    q.x = Math.min(MAP.x + 640, Math.max(MAP.x - 640, q.x + dx * k));
-    q.z = Math.min(MAP.z + 640, Math.max(MAP.z - 640, q.z + dy * k));
+    q.x = Math.min(this.mid.x + SPAN / 2, Math.max(this.mid.x - SPAN / 2, q.x + dx * k));
+    q.z = Math.min(this.mid.z + SPAN / 2, Math.max(this.mid.z - SPAN / 2, q.z + dy * k));
   }
   flash() {
     const e = $('#hurt');
@@ -114,13 +83,18 @@ export class Hud {
       W = this.c.width,
       H = this.c.height;
     this.shown += (G.money - this.shown) * Math.min(1, dt * 6);
-    $('#money').textContent = '$' + Math.round(this.shown).toLocaleString('en-US');
+    $('#money').textContent = 'RM' + Math.round(this.shown).toLocaleString('en-US');
     const st = Math.ceil(G.wanted);
     if (st !== this._s || G.evading !== this._e) {
       this._s = st;
       this._e = G.evading;
-      $('#stars').innerHTML = [1, 2, 3, 4, 5].map((i) => `<i class="${i <= st ? 'a' : ''}">★</i>`).join('');
-      $('#stars').className = st ? (G.evading ? 'ev' : 'on') : '';
+      $('#heat').innerHTML = [1, 2, 3, 4, 5].map((i) => `<i class="${i <= st ? 'a' : ''}"></i>`).join('');
+      $('#heat').className = st ? (G.evading ? 'ev' : 'on') : '';
+    }
+    if ((this.nt = (this.nt || 0) - dt) <= 0) {
+      this.nt = 0.5;
+      const n = G.places.in ? G.places.in.p.name : city.street(p.pos.x, p.pos.z);
+      if (n && n !== this._n) $('#street').textContent = this._n = n;
     }
     const h = G.sky.hour;
     $('#clock').textContent = String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor((h % 1) * 60)).padStart(2, '0');
@@ -136,7 +110,7 @@ export class Hud {
     }
     {
       const C = G.combat,
-        a = p.aiming && !v ? (C.reload > 0 ? 'Reloading' : `${C.mags[C.w]} / ${C.spare() === Infinity ? '∞' : C.spare()}`) : '';
+        a = p.aiming && !v ? (C.reload > 0 ? 'Isi peluru' : `${C.mags[C.w]} / ${C.spare() === Infinity ? '∞' : C.spare()}`) : '';
       if (a !== this._a) {
         this._a = a;
         $('#ammo').textContent = a;
@@ -145,21 +119,19 @@ export class Hud {
     $('#cross').style.display = p.aiming && !v ? 'block' : 'none';
     // rotating minimap
     const big = this.big,
-      S = this.S,
-      z = big ? W / 1290 : v ? 0.95 - Math.min(0.35, Math.abs(v.speed) * 0.008) : 1.25,
+      z = big ? W / SPAN : v ? 0.95 - Math.min(0.35, Math.abs(v.speed) * 0.008) : 1.25,
       a = big ? Math.PI : G.camYaw,
-      o = EDGE + 460,
-      px = big ? MAP.x : p.pos.x,
-      pz = big ? MAP.z : p.pos.z;
+      px = big ? this.mid.x : p.pos.x,
+      pz = big ? this.mid.z : p.pos.z;
     x.setTransform(1, 0, 0, 1, 0, 0);
-    x.fillStyle = '#4b5a3f';
+    x.fillStyle = '#4a4a42';
     x.fillRect(0, 0, W, H);
     x.translate(W / 2, H / 2);
     x.rotate(a + Math.PI);
     x.scale(z, z);
     x.translate(-px, -pz);
-    x.drawImage(this.m, -o, -o, o * 2, o * 2);
-    const R = (big ? W : W / 2 - 9) / z,
+    x.drawImage(this.m, city.box.x0, city.box.z0);
+    const R = (big ? W : W / 2 - 12) / z,
       dot = (q, c, r, clampIt, sq) => {
         let dx = q.x - px,
           dz = q.z - pz;
@@ -178,7 +150,7 @@ export class Hud {
         x.stroke();
       };
     if (G.missions.route) {
-      x.strokeStyle = '#c86bff';
+      x.strokeStyle = '#f0a032';
       x.lineWidth = 5 / z;
       x.lineJoin = 'round';
       x.beginPath();
@@ -187,10 +159,9 @@ export class Hud {
     }
     for (const c of G.traffic.list)
       if (c.siren) dot(c.pos, performance.now() % 400 < 200 ? '#ff3a3a' : '#3a78ff', 4.5, true);
-      else if (c.hero && c.driver !== 'player' && c.driver !== 'net') dot(c.pos, '#ffd75e', 3.5);
+      else if (c.hero && c.driver !== 'player') dot(c.pos, '#ffd75e', 3.5);
     for (const h of G.people.peds) if (h.cop && !h.down && (h.foe || G.wanted > 0)) dot(h.pos, h.foe ? '#ff5a4a' : '#6aa0ff', 3);
     if (G.combat.heli) dot(G.combat.heli.g.position, '#fff', 5, true);
-    for (const q of G.net.peers.values()) if (q.S) dot(q.pos, q.color, 6, true);
     for (const m of G.missions.blips()) dot(m, m.c, 6, true, m.sq);
     x.save();
     x.translate(p.pos.x, p.pos.z);

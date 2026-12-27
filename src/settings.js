@@ -1,28 +1,27 @@
 // Player settings (sound, mouse, keys) and saved-game files. Everything the player can change here lives in the Settings part of the menu.
 const $ = (s) => document.querySelector(s),
-  KEY = 'oc_settings',
+  KEY = 'kk_settings',
   clamp = (v, lo, hi, d) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 // the game always asks for the key on the left; the player decides which real key that is
 export const ACTIONS = {
-  KeyW: 'Forward',
-  KeyS: 'Back, brake',
-  KeyA: 'Left',
-  KeyD: 'Right',
-  ShiftLeft: 'Sprint',
-  Space: 'Jump, handbrake',
-  KeyF: 'Enter or leave a car',
-  KeyE: 'Use',
-  KeyG: 'Go inside',
-  KeyC: 'Crouch',
-  KeyR: 'Reload',
-  KeyX: 'Quit mission',
-  KeyM: 'Map',
-  KeyV: 'Camera',
+  KeyW: 'Depan',
+  KeyS: 'Belakang, brek',
+  KeyA: 'Kiri',
+  KeyD: 'Kanan',
+  ShiftLeft: 'Pecut',
+  Space: 'Lompat, brek tangan',
+  KeyF: 'Naik, rembat atau keluar kereta',
+  KeyE: 'Guna, masuk kedai',
+  KeyC: 'Cangkung',
+  KeyR: 'Isi peluru',
+  KeyX: 'Tinggalkan misi',
+  KeyM: 'Peta',
+  KeyV: 'Kamera',
   KeyQ: 'Radio',
-  KeyH: 'Horn',
-  KeyT: 'Skip time',
-  KeyB: 'Rain',
-  KeyN: 'Mute',
+  KeyH: 'Hon',
+  KeyT: 'Lajukan masa',
+  KeyB: 'Hujan',
+  KeyN: 'Senyap',
 };
 const FIXED = /^(Digit|Numpad\d|Arrow|F\d|Control|Alt|Meta|OS)|^(Escape|Enter|Tab|CapsLock|ContextMenu|)$/; // used by the game or the browser
 export const label = (c) =>
@@ -120,13 +119,13 @@ export class Settings {
         b = document.createElement('button');
       l.textContent = ACTIONS[a];
       b.dataset.a = a;
-      b.setAttribute('aria-label', 'Change key: ' + ACTIONS[a]);
+      b.setAttribute('aria-label', 'Tukar kekunci: ' + ACTIONS[a]);
       b.onclick = () => {
         stop();
         wait = b;
-        b.textContent = 'Press a key';
+        b.textContent = 'Tekan kekunci';
         b.classList.add('sel');
-        say('Press the new key, or Escape to cancel.');
+        say('Tekan kekunci baru, atau Escape untuk batal.');
       };
       box.append(l, b);
     }
@@ -145,8 +144,8 @@ export class Settings {
         const a = wait.dataset.a,
           old = this.real.get(e.code);
         if (e.code === 'Escape') say('');
-        else if (!this.bind(a, e.code)) return say('That key is used by the game or the browser. Try another one.', true);
-        else say(old && old !== a ? `Swapped with "${ACTIONS[old]}".` : 'Saved.');
+        else if (!this.bind(a, e.code)) return say('Kekunci tu dah dipakai. Cuba yang lain.', true);
+        else say(old && old !== a ? `Bertukar dengan "${ACTIONS[old]}".` : 'Dah simpan.');
         stop();
       },
       true,
@@ -166,16 +165,16 @@ export class Settings {
       this.index();
       this.save();
       stop();
-      say('Keys are back to normal.');
+      say('Kekunci dah kembali asal.');
     };
     $('#saveout').onclick = () => {
       const a = document.createElement('a'),
         u = URL.createObjectURL(new Blob([this.exportSave()], { type: 'application/json' }));
       a.href = u;
-      a.download = 'bay-city-save.json';
+      a.download = 'kota-kapur.json';
       a.click();
       setTimeout(() => URL.revokeObjectURL(u), 10000);
-      say('Saved game downloaded.');
+      say('Simpanan dah dimuat turun.');
     };
     $('#savein').onclick = () => $('#savefile').click();
     $('#savefile').onchange = async (e) => {
@@ -187,14 +186,14 @@ export class Settings {
         const d = this.readSave(await f.text());
         if (
           !confirm(
-            `Replace your current game with this one? It has $${d.money.toLocaleString('en-US')} and ${d.save.story} finished story chapters. Your current progress will be lost.`,
+            `Ganti permainan sekarang dengan yang ini? Ada RM${d.money.toLocaleString('en-US')} dan ${d.save.story} bab cerita. Kemajuan sekarang akan hilang.`,
           )
         )
-          return say('Nothing was changed.');
+          return say('Tiada apa yang berubah.');
         this.writeSave(d);
         location.reload();
       } catch {
-        say('That file is not a Bay City saved game. Nothing was changed.', true);
+        say('Fail tu bukan simpanan Kota Kapur.', true);
       }
     };
     show();
@@ -203,22 +202,22 @@ export class Settings {
   // ----- saved games as files -----
   exportSave() {
     const G = this.G;
-    return JSON.stringify({ game: 'bay-city', version: 1, money: Math.round(G.money), save: G.shop.d, done: G.missions.done }, null, 1);
+    return JSON.stringify({ game: 'kota-kapur', version: 1, money: Math.round(G.money), save: G.shop.d, done: G.missions.done }, null, 1);
   }
   // checks everything before anything is stored; throws when the file is not a saved game
   readSave(t) {
     const d = JSON.parse(t),
       obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-    if (!obj(d) || d.game !== 'bay-city' || d.version !== 1 || !obj(d.save) || typeof d.money !== 'number')
+    if (!obj(d) || d.game !== 'kota-kapur' || d.version !== 1 || !obj(d.save) || typeof d.money !== 'number')
       throw new Error('not a saved game');
     const done = {};
     for (const s of this.G.missions.starts) if (obj(d.done) && d.done[s.id]) done[s.id] = Math.round(clamp(+d.done[s.id], 0, 1e6, 0));
     return { money: Math.round(clamp(d.money, 0, 1e9, 0)), save: this.G.shop.clean(d.save), done };
   }
   writeSave(d) {
-    localStorage.setItem('oc_save', JSON.stringify(d.save));
-    localStorage.setItem('oc_skin', d.save.skin);
-    localStorage.setItem('oc_money', d.money);
-    localStorage.setItem('oc_done', JSON.stringify(d.done));
+    localStorage.setItem('kk_save', JSON.stringify(d.save));
+    localStorage.setItem('kk_skin', d.save.skin);
+    localStorage.setItem('kk_money', d.money);
+    localStorage.setItem('kk_done', JSON.stringify(d.done));
   }
 }

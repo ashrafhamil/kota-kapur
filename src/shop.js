@@ -1,36 +1,37 @@
 // Places to spend money, the garage, and the saved game. Menus are keyboard driven so the mouse stays locked to the camera.
 import { SPECS } from './carphysics.js';
 import { Vehicle } from './vehicles.js';
-import { blockPos } from './layout.js';
-import { SKINS } from './net.js';
+import { CURB } from './city.js';
+import { shops } from './spots.js';
+import { SKINS } from './people.js';
 import { WEAPONS } from './combat.js';
-import { CHAPTERS } from './story.js';
+import { COUNT } from './story.js';
 const near = (a, b, r) => Math.hypot(a.x - b.x, a.z - b.z) < r,
-  money = (n) => '$' + Math.round(n).toLocaleString('en-US'),
-  KEY = 'oc_save',
+  money = (n) => 'RM' + Math.round(n).toLocaleString('en-US'),
+  KEY = 'kk_save',
   SLOTS = 6;
 const PAINT = [
-  ['Signal Red', 0xa80c10],
-  ['Midnight', 0x0c0d0f],
-  ['Pearl', 0xe9e9e6],
-  ['Harbour Blue', 0x0b3f8f],
-  ['Sunburst', 0xe07a08],
-  ['Racing Green', 0x0e6b4b],
-  ['Gold Rush', 0xc79a12],
-  ['Hot Pink', 0xc21a72],
+  ['Merah cili', 0xa80c10],
+  ['Hitam pekat', 0x0c0d0f],
+  ['Putih mutiara', 0xe9e9e6],
+  ['Biru tua', 0x0b3f8f],
+  ['Jingga', 0xe07a08],
+  ['Hijau pandan', 0x0e6b4b],
+  ['Kuning emas', 0xc79a12],
+  ['Merah jambu', 0xc21a72],
 ];
 const LOOKS = {
-  Male_Adult_09: ['Black tee and jeans', 0],
-  Male_Adult_01: ['Weekend casual', 300],
-  Male_Adult_05: ['Street wear', 450],
-  Female_Adult_01: ['City casual', 300],
-  Female_Adult_05: ['Sunday best', 450],
-  Female_Adult_10: ['Day off', 400],
-  Construction_Male_01: ['Hard hat and hi-vis', 650],
-  Business_Male_02: ['Tailored suit', 1500],
-  Business_Female_01: ['Power suit', 1500],
+  Male_Adult_09: ['Baju-T hitam', 0],
+  Male_Adult_01: ['Santai hujung minggu', 300],
+  Male_Adult_05: ['Gaya jalanan', 450],
+  Female_Adult_01: ['Santai bandar', 300],
+  Female_Adult_05: ['Baju jalan-jalan', 450],
+  Female_Adult_10: ['Hari cuti', 400],
+  Construction_Male_01: ['Topi keledar tapak', 650],
+  Business_Male_02: ['Sut kemas', 1500],
+  Business_Female_01: ['Sut pejabat', 1500],
 };
-const UP = { eng: ['Engine', [1500, 3500, 8000]], armor: ['Armour', [1200, 3000, 7000]], tires: ['Tyres', [800, 2000, 4500]] };
+const UP = { eng: ['Enjin', [1500, 3500, 8000]], armor: ['Perisai', [1200, 3000, 7000]], tires: ['Tayar', [800, 2000, 4500]] };
 const TYPES = Object.keys(SPECS),
   int = (v, lo, hi, d = 0) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, Math.round(+v))) : d);
 
@@ -42,17 +43,11 @@ export function applyMods(v) {
 export class Shop {
   constructor(G) {
     this.G = G;
-    this.places = [
-      { id: 'custom', name: 'Bay Customs', c: '#c792ff', x: blockPos(2) + 15, z: blockPos(3) + 44 },
-      { id: 'wear', name: 'Finch Outfitters', c: '#ff9ecb', x: blockPos(4) - 15, z: blockPos(2) + 40.4 },
-      { id: 'arms', name: 'Ironside Arms', c: '#ff6b57', x: blockPos(3) - 15, z: blockPos(2) + 40.4 },
-      { id: 'bar', name: 'The Anchor Bar', c: '#ffc46b', x: blockPos(5) - 15, z: blockPos(3) + 40.4 },
-      { id: 'safe', name: 'Safehouse', c: '#ffffff', x: blockPos(3) + 16, z: blockPos(3) + 40.5 },
-    ];
+    this.places = shops.map((s) => ({ ...s }));
     for (const p of this.places) {
       p.m = G.missions.mk(p.c);
-      p.m.position.set(p.x, 1.1, p.z);
-      p.m.scale.set(1.2, 2, 1.2);
+      p.m.position.set(p.x, CURB + 0.4, p.z);
+      p.m.scale.set(p.room ? 0.7 : 2.6, 0.8, p.room ? 0.7 : 2.6);
     }
     this.load();
     this.page = null;
@@ -70,7 +65,7 @@ export class Shop {
     for (const w of WEAPONS) if (w.price && d.guns && d.guns[w.id] !== undefined) guns[w.id] = int(d.guns[w.id], 0, 9999);
     const o = {
       guns,
-      story: int(d.story, 0, CHAPTERS.length),
+      story: int(d.story, 0, COUNT),
       looks: [SKINS[0], ...(Array.isArray(d.looks) ? d.looks : []).filter((l) => SKINS.includes(l) && l !== SKINS[0])],
       skin: SKINS.includes(d.skin) ? d.skin : SKINS[0],
       cars: (Array.isArray(d.cars) ? d.cars : [])
@@ -89,12 +84,12 @@ export class Shop {
   }
   save() {
     localStorage.setItem(KEY, JSON.stringify(this.d));
-    localStorage.setItem('oc_skin', this.d.skin);
+    localStorage.setItem('kk_skin', this.d.skin);
   }
   buy(n) {
     const G = this.G;
     if (G.money < n) {
-      G.hud.msg('You need ' + money(n - G.money) + ' more', 2, 'warn');
+      G.hud.msg('Kurang ' + money(n - G.money) + ' lagi', 2, 'warn');
       G.audio.blip(220);
       return false;
     }
@@ -118,7 +113,7 @@ export class Shop {
       v = G.player.car,
       out = [];
     if (p.id === 'custom') {
-      if (!v) return [['Drive a car in to work on it', null]];
+      if (!v) return [['Bawa kereta masuk dulu', null]];
       v.mods ||= { eng: 0, armor: 0, tires: 0 };
       if (this.page === 'paint')
         return PAINT.map(([n, c]) => [
@@ -130,7 +125,7 @@ export class Shop {
           },
         ]).concat([
           [
-            'Back',
+            'Balik',
             0,
             () => {
               this.page = null;
@@ -139,7 +134,7 @@ export class Shop {
         ]);
       const fix = Math.ceil((100 - v.health) * 6);
       out.push([
-        fix > 0 ? 'Repair' : 'Repair (not needed)',
+        fix > 0 ? 'Baiki' : 'Baiki (elok lagi)',
         fix,
         fix > 0 &&
           (() => {
@@ -149,7 +144,7 @@ export class Shop {
           }),
       ]);
       out.push([
-        'Paint',
+        'Cat',
         0,
         () => {
           this.page = 'paint';
@@ -159,7 +154,7 @@ export class Shop {
         const [n, c] = UP[k],
           l = v.mods[k];
         out.push([
-          l < 3 ? `${n} level ${l + 1}` : `${n} (maxed out)`,
+          l < 3 ? `${n} tahap ${l + 1}` : `${n} (dah maksimum)`,
           l < 3 ? c[l] : 0,
           l < 3 &&
             (() => {
@@ -171,7 +166,7 @@ export class Shop {
       }
       const val = Math.round(((SPECS[v.base].value * v.health) / 100) * (v.slot ? 0.8 : 0.35));
       out.push([
-        `Sell the ${v.name}`,
+        `Jual ${v.name}`,
         -val,
         () => {
           G.pay(val);
@@ -195,7 +190,7 @@ export class Shop {
       const hp = G.player.hp;
       out.push(
         [
-          'Noodles and a coffee (full health)',
+          'Hor fun dan white coffee (sihat penuh)',
           25,
           hp < 100 &&
             (() => {
@@ -203,7 +198,7 @@ export class Shop {
             }),
         ],
         [
-          'Soda (some health)',
+          'Teh ais (sihat sikit)',
           8,
           hp < 100 &&
             (() => {
@@ -211,21 +206,28 @@ export class Shop {
             }),
         ],
         [
-          'Buy everyone a round',
+          'Belanja semua orang',
           120,
           () => {
             for (const h of G.places.in?.people || []) G.life.say(h, 'cheers');
-            G.hud.msg('The whole bar cheers', 2);
+            G.hud.msg('Satu kedai bersorak', 2);
           },
         ],
       );
     }
+    if (p.id === 'runcit')
+      out.push(
+        ['Air mineral dan roti (sihat sikit)', 6, G.player.hp < 100 && (() => (G.player.hp = Math.min(100, G.player.hp + 25)))],
+        ['Biskut kering satu tin (sihat separuh)', 14, G.player.hp < 100 && (() => (G.player.hp = Math.min(100, G.player.hp + 50)))],
+      );
+    if (p.id === 'farmasi')
+      out.push(['Ubat dan balut luka (sihat penuh)', 30, G.player.hp < 100 && (() => (G.player.hp = 100))]);
     if (p.id === 'arms')
       for (const w of WEAPONS)
         if (w.price) {
           const own = this.d.guns[w.id];
           out.push([
-            own === undefined ? w.name : `${w.name}: ${w.pack} rounds (you have ${own})`,
+            own === undefined ? w.name : `${w.name}: ${w.pack} butir peluru (ada ${own})`,
             own === undefined ? w.price : w.ammoPrice,
             () => {
               this.d.guns[w.id] = (own || 0) + w.pack;
@@ -239,7 +241,7 @@ export class Shop {
         const [n, c] = LOOKS[k],
           own = this.d.looks.includes(k);
         out.push([
-          n + (this.d.skin === k ? ' (wearing)' : own ? ' (owned)' : ''),
+          n + (this.d.skin === k ? ' (tengah pakai)' : own ? ' (dah ada)' : ''),
           own ? 0 : c,
           this.d.skin !== k &&
             (() => {
@@ -258,7 +260,7 @@ export class Shop {
           ])
           .concat([
             [
-              'Back',
+              'Balik',
               0,
               () => {
                 this.page = null;
@@ -266,21 +268,18 @@ export class Shop {
             ],
           ]);
       out.push([
-        'Sleep until morning (heals you)',
+        'Tidur sampai pagi',
         0,
         G.wanted <= 0 &&
           (() => {
             G.player.hp = 100;
-            if (G.net.leads) {
-              G.sky.hour = 8;
-              G.net.sky();
-            }
+            G.sky.hour = 8;
             this.save();
-            G.hud.msg('Saved', 2);
+            G.hud.msg('Dah simpan', 2);
           }),
       ]);
       out.push([
-        `Garage (${this.d.cars.length} of ${SLOTS})`,
+        `Garaj (${this.d.cars.length} / ${SLOTS})`,
         0,
         this.d.cars.length > 0 &&
           (() => {
@@ -290,7 +289,7 @@ export class Shop {
       const own = this.nearCar(p);
       if (own)
         out.push([
-          own.slot ? `${own.name} is saved here` : `Keep the ${own.name}`,
+          own.slot ? `${own.name} dah ada dalam garaj` : `Simpan ${own.name}`,
           0,
           !own.slot &&
             this.d.cars.length < SLOTS &&
@@ -303,7 +302,7 @@ export class Shop {
               own.keep = true;
               own.touched = true;
               this.record(own);
-              G.hud.msg(own.name + ' is yours', 2.5, 'car');
+              G.hud.msg(own.name + ' dah jadi milik kau', 2.5, 'car');
             }),
         ]);
     }
@@ -328,7 +327,6 @@ export class Shop {
   wear(k) {
     this.d.skin = k;
     this.G.player.setSkin(k);
-    this.G.net.reskin(k);
     this.save();
   }
   // bring a stored car to the kerb; the same car is never on the street twice
@@ -336,12 +334,10 @@ export class Shop {
     p = this.places.find((q) => q.id === p.id);
     const G = this.G,
       L = G.traffic.list;
-    if (G.player.car) return G.hud.msg('Leave your car first', 2, 'warn');
-    const x = p.x,
-      z = p.z + 3.4;
+    if (G.player.car) return G.hud.msg('Keluar kereta dulu', 2, 'warn');
+    const { x, z, yaw } = p.kerb;
     for (let i = L.length - 1; i >= 0; i--) {
       const v = L[i];
-      if (v.driver === 'net') continue;
       if (v.slot === c || (Math.hypot(v.pos.x - x, v.pos.z - z) < 5.2 && !v.driver)) {
         if (v.parked) G.traffic.pk.delete(v.parked);
         v.remove();
@@ -349,7 +345,7 @@ export class Shop {
         if (v === G.gift) G.gift = null;
       }
     }
-    const v = new Vehicle(G, c.type, x, 0.05, z, Math.PI / 2, { paint: c.paint });
+    const v = new Vehicle(G, c.type, x, 0.05, z, yaw, { paint: c.paint });
     v.slot = c;
     v.keep = v.touched = true;
     v.mods = { eng: c.eng, armor: c.armor, tires: c.tires };
@@ -357,7 +353,7 @@ export class Shop {
     L.push(v);
     this.close();
     G.audio.door();
-    if (G.places.in) G.hud.msg('Your car is at the kerb outside', 2.5, 'car');
+    if (G.places.in) G.hud.msg('Kereta kau ada kat luar', 2.5, 'car');
   }
   close() {
     this.at = this.page = null;
@@ -387,7 +383,7 @@ export class Shop {
       e.append(d);
     });
     const f = document.createElement('small');
-    f.textContent = `Number keys to choose, ${this.G.settings.name('KeyE')} to close`;
+    f.textContent = `Tekan nombor untuk pilih, ${this.G.settings.name('KeyE')} untuk tutup`;
     e.append(f);
   }
   // returns the hint to show, and swallows the keys it uses
@@ -417,30 +413,30 @@ export class Shop {
     if (r) {
       if (near(p.pos, r.door, 1.1)) {
         if (G.I.hit('KeyE')) G.places.leave();
-        return '<k>E</k> Go outside';
+        return '<k>E</k> Keluar';
       }
-      if (near(p.pos, r.use, 1.5)) {
-        if (G.I.hit('KeyE')) {
+      if (near(p.pos, r.use, 1.5) && !(p.aiming && r.p.till)) {
+        if (G.I.hit('KeyE') && this.rows(r.p).length) {
           this.at = { ...r.p, ...r.use };
           this.page = null;
         }
-        return `<k>E</k> ${r.p.id === 'safe' ? 'Bed and garage' : r.p.name}`;
+        if (!this.rows(r.p).length) return '';
+        return `<k>E</k> ${r.p.id === 'safe' ? 'Katil dan garaj' : r.p.name}`;
       }
       return '';
     }
     for (const q of this.places)
-      if (near(p.pos, q, p.car ? 5.5 : 2.4)) {
-        if (G.wanted > 0 && q.id !== 'safe') return 'Lose the police first';
+      if (near(p.pos, q, p.car ? 5.5 : q.room ? 1.7 : 3)) {
+        if (G.wanted > 0) return 'Hilangkan polis dulu';
+        if (q.room && p.car) continue;
         if (G.I.hit('KeyE')) {
-          this.at = q;
-          this.page = null;
+          if (q.room) G.places.enter(q);
+          else {
+            this.at = q;
+            this.page = null;
+          }
         }
-        const inn = q.id !== 'custom' && !p.car && !G.wanted;
-        if (inn && G.I.hit('KeyG')) {
-          G.places.enter(q);
-          return '';
-        }
-        return `<k>E</k> ${q.name}` + (inn ? ' &nbsp; <k>G</k> Go inside' : '');
+        return `<k>E</k> ${q.room ? 'Masuk ' : ''}${q.name}`;
       }
     return '';
   }

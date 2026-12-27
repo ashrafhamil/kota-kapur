@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { N, P, BLOCK, CURB, blockPos, HALF, EDGE, SEA, terrainH } from './layout.js';
+import { city, WATER, CURB } from './city.js';
 import { patch } from './materials.js';
 const V3 = THREE.Vector3,
   clamp = THREE.MathUtils.clamp,
@@ -15,7 +15,8 @@ export const PEDS = [
   'Construction_Male_01',
   'Female_Adult_10',
 ];
-const cache = new Map();
+export const SKINS = ['Male_Adult_09', 'Male_Adult_01', 'Male_Adult_05', 'Female_Adult_01', 'Female_Adult_05', 'Female_Adult_10', 'Construction_Male_01', 'Business_Male_02', 'Business_Female_01'];
+const inRiver = (x, z) => city.surface(x, z) === 3;
 export function prepChar(gltf) {
   gltf.scene.traverse((o) => {
     if (o.isMesh) {
@@ -129,7 +130,7 @@ export class Human {
     this.group.quaternion.copy(v.group.quaternion);
     const seat = s.seat || [0.36, 0.1, 0.02],
       low = s.hero ? -0.17 : 0;
-    const o = new V3(seat[0], -0.12 + (s.h - 1.44) * 0.5 + low - 0.28, -0.12).applyQuaternion(v.group.quaternion);
+    const o = new V3(-seat[0], -0.12 + (s.h - 1.44) * 0.5 + low - 0.28, -0.12).applyQuaternion(v.group.quaternion);
     this.group.position.copy(v.group.position).add(o);
     this.pos.copy(v.pos);
     this.sit();
@@ -236,11 +237,11 @@ export class Human {
   downUpdate(dt) {
     this.tDown += dt;
     const t = this.rb.translation(),
-      wet = terrainH(t.x, t.z) < SEA;
-    if (wet && t.y < SEA) {
+      wet = t.y < WATER + 0.6 && t.y > -20 && inRiver(t.x, t.z);
+    if (wet && t.y < WATER) {
       const l = this.rb.linvel(),
         k = Math.exp(-dt * 2.5);
-      this.rb.setLinvel({ x: l.x * k, y: l.y * k + Math.min(1, SEA - t.y) * 16 * dt, z: l.z * k }, true);
+      this.rb.setLinvel({ x: l.x * k, y: l.y * k + Math.min(1, WATER - t.y) * 16 * dt, z: l.z * k }, true);
     }
     const r = this.rb.rotation();
     this.group.position.set(t.x, t.y, t.z);
@@ -257,7 +258,7 @@ export class Human {
     flail('RUpperArm', 'RForearm', -0.9, 0.1, 0.25, 2);
     flail('LThigh', 'LCalf', 0.22, -1, 0.35, 4);
     flail('RThigh', 'RCalf', -0.2, -1, -0.1, 1);
-    this.pos.set(t.x, wet ? t.y - 0.3 : Math.max(0, t.y - 0.3), t.z);
+    this.pos.set(t.x, wet || t.y < 0 ? t.y - 0.3 : Math.max(0, t.y - 0.3), t.z);
   }
   rise() {
     const t = this.rb.translation();
@@ -266,8 +267,8 @@ export class Human {
     this.down = false;
     this.model.position.y = 0;
     this.group.quaternion.identity();
-    const h = terrainH(t.x, t.z);
-    this.pos.set(t.x, h < SEA ? Math.max(h, t.y - 0.24, SEA - 1.35) : h + (Math.max(Math.abs(t.x), Math.abs(t.z)) < HALF ? CURB : 0), t.z);
+    const wet = t.y < WATER + 0.6 && inRiver(t.x, t.z);
+    this.pos.set(t.x, wet ? Math.max(t.y - 0.24, WATER - 1.35) : t.y > 100 ? 300.05 : Math.max(city.height(t.x, t.z), 0), t.z);
   }
   remove() {
     if (this.gun) this.G.scene.remove(this.gun);
@@ -277,39 +278,28 @@ export class Human {
     this.dead = true;
   }
 }
-const LOOP = BLOCK / 2 - 2.9;
 export class People {
   constructor(G) {
     this.G = G;
     this.peds = [];
     this.t = 0;
   }
+  // everyone on foot belongs to one side of one street: e, side, s (distance along it), dir and a little sideways offset
   spawn(minD, maxD) {
-    const c = this.G.focus;
-    for (let n = 0; n < 12; n++) {
-      const a = Math.random() * 6.283,
-        D = minD + Math.random() * (maxD - minD),
-        i = Math.floor((c.x + Math.cos(a) * D + HALF) / P),
-        j = Math.floor((c.z + Math.sin(a) * D + HALF) / P);
-      if (i < 0 || j < 0 || i >= N || j >= N) continue;
-      const s = Math.floor(Math.random() * 4),
-        u = (Math.random() * 2 - 1) * LOOP,
-        off = (Math.random() - 0.5) * 1.6;
-      const p = this.pt(i, j, s, u, off),
+    const c = this.G.focus,
+      L = city.around(c.x, c.z, maxD);
+    for (let n = 0; n < 24 && L.length; n++) {
+      const e = L[Math.floor(Math.random() * L.length)],
+        side = Math.random() < 0.5 ? 1 : -1,
+        w = city.walkable(e, side);
+      if (!w) continue;
+      const s = w[0] + Math.random() * (w[1] - w[0]),
+        off = Math.random() * 1.5 - 0.3,
+        p = this.pt(e, side, s, off),
         d = Math.hypot(p.x - c.x, p.z - c.z);
       if (d < minD || d > maxD || (d < 45 && !this.G.hidden(p.x, p.z))) continue;
       const h = new Human(this.G, PEDS[Math.floor(Math.random() * PEDS.length)]);
-      Object.assign(h, {
-        i,
-        j,
-        s,
-        u,
-        dir: Math.random() < 0.5 ? 1 : -1,
-        off,
-        walk: 1.15 + Math.random() * 0.5,
-        hp: 40,
-        idleT: Math.random() < 0.14 ? 8 : 0,
-      });
+      Object.assign(h, { e, side, s, dir: Math.random() < 0.5 ? 1 : -1, off, walk: 1.15 + Math.random() * 0.5, hp: 40, idleT: Math.random() < 0.14 ? 8 : 0 });
       h.pos.copy(p);
       h.yaw = Math.random() * 6;
       this.peds.push(h);
@@ -317,22 +307,17 @@ export class People {
       return h;
     }
   }
-  pt(i, j, s, u, off) {
-    const [nx, nz] = [
-        [0, 1],
-        [1, 0],
-        [0, -1],
-        [-1, 0],
-      ][s],
-      d = LOOP + off;
-    return new V3(blockPos(i) + nx * d + nz * u, CURB, blockPos(j) + nz * d - nx * u);
+  pt(e, side, s, off) {
+    const q = city.side(e, side, s, off);
+    return new V3(q.x, CURB, q.z);
   }
   scare(x, z, r) {
     for (const h of this.peds)
       if (!h.down && Math.hypot(h.pos.x - x, h.pos.z - z) < r) {
         h.fear = 7 + Math.random() * 5;
-        const p2 = this.pt(h.i, h.j, h.s, h.u + h.dir * 2, h.off);
-        if (!h.cross && Math.hypot(p2.x - x, p2.z - z) < Math.hypot(h.pos.x - x, h.pos.z - z)) h.dir *= -1;
+        if (h.cross || !h.e) continue;
+        const p2 = this.pt(h.e, h.side, h.s + h.dir * 2, h.off);
+        if (Math.hypot(p2.x - x, p2.z - z) < Math.hypot(h.pos.x - x, h.pos.z - z)) h.dir *= -1;
       }
   }
   update(dt) {
@@ -360,6 +345,7 @@ export class People {
         h.downUpdate(dt);
         if (h.hp > 0 && h.tDown > 4.5 && h.rb && Math.abs(h.rb.linvel().y) < 0.5) {
           h.rise();
+          if (!h.cop) G.life.rejoin(h);
           h.fear = 12;
         }
         continue;
@@ -376,57 +362,39 @@ export class People {
         h.place();
         continue;
       }
+      if (!h.e) G.life.rejoin(h);
       let sp = h.fear ? 3.9 : h.walk,
         tx,
         tz;
       if (h.cross) {
-        tx = h.cross.x;
-        tz = h.cross.z;
-        const d = Math.hypot(tx - h.pos.x, tz - h.pos.z);
         const k = h.cross;
-        h.pos.y = damp(h.pos.y, Math.min(d, k.len - d) < 1.6 ? CURB : 0, 12, dt);
+        tx = k.x;
+        tz = k.z;
+        const d = Math.hypot(tx - h.pos.x, tz - h.pos.z);
+        h.pos.y = damp(h.pos.y, city.surface(h.pos.x, h.pos.z) === 1 ? 0 : CURB, 12, dt);
         if (d < 0.3) {
-          h.i = k.i;
-          h.j = k.j;
-          h.s = k.s;
-          h.u = k.u;
-          h.cross = null;
+          Object.assign(h, { e: k.e, side: k.side, s: k.s, dir: k.dir ?? h.dir, cross: null });
         }
         if (!h.fear) sp = 1.7;
       } else {
         h.pos.y = CURB;
-        h.u += h.dir * sp * dt;
-        const lim = LOOP + h.off;
-        if (Math.abs(h.u) > lim) {
-          // at a corner: cross the road or carry on round the block
-          const s0 = h.s,
-            sg = Math.sign(h.u),
-            [nx, nz] = [
-              [0, 1],
-              [1, 0],
-              [0, -1],
-              [-1, 0],
-            ][s0],
-            alongX = nz * sg,
-            alongZ = -nx * sg,
-            go = Math.random(),
-            ax = alongX !== 0 ? 1 : 0;
-          const ni = h.i + alongX,
-            nj = h.j + alongZ;
-          if (go < 0.45 && ni >= 0 && nj >= 0 && ni < N && nj < N && (h.fear || G.world.green(ax) === 'g')) {
-            const u = -sg * lim,
-              q = this.pt(ni, nj, s0, u, h.off);
-            h.cross = { x: q.x, z: q.z, i: ni, j: nj, s: s0, u, len: Math.hypot(q.x - h.pos.x, q.z - h.pos.z) };
+        h.s += h.dir * sp * dt;
+        const w = city.walkable(h.e, h.side) || [0, h.e.path.len];
+        if (h.s < w[0] || h.s > w[1]) {
+          // at a corner: mostly carry on along the nearest pavement, sometimes over the road, else turn back
+          const end = h.s > w[1],
+            L = city.turns(h.e, h.side, end),
+            t = L.length && L[Math.random() < 0.6 ? 0 : Math.floor(Math.random() * Math.min(4, L.length))];
+          h.s = end ? w[1] : w[0];
+          if (t && Math.random() < 0.9) {
+            const q = this.pt(t.e, t.side, t.s, h.off);
+            h.cross = { x: q.x, z: q.z, e: t.e, side: t.side, s: t.s, dir: t.dir };
             tx = q.x;
             tz = q.z;
-            h.u = sg * lim;
-          } else {
-            h.s = h.dir > 0 ? (s0 + 1) % 4 : (s0 + 3) % 4;
-            h.u = -h.dir * lim;
-          }
+          } else h.dir *= -1;
         }
         if (!h.cross) {
-          const q = this.pt(h.i, h.j, h.s, h.u, h.off);
+          const q = this.pt(h.e, h.side, h.s, h.off);
           tx = q.x;
           tz = q.z;
         }
@@ -443,7 +411,7 @@ export class People {
       if (!blocked) {
         h.pos.x += (dx / d) * st;
         h.pos.z += (dz / d) * st;
-      } else if (!h.cross) h.u -= h.dir * sp * dt;
+      } else if (!h.cross) h.s -= h.dir * sp * dt;
       if (d > 0.004) {
         const y = Math.atan2(dx, dz);
         h.yaw += Math.atan2(Math.sin(y - h.yaw), Math.cos(y - h.yaw)) * Math.min(1, dt * 8);
@@ -541,7 +509,7 @@ export class Player extends Human {
       mv = Math.hypot(f, s) > 0;
     const feet = this.body.translation().y - 0.89,
       was = this.swim;
-    this.swim = feet < SEA - 1.2 && terrainH(this.pos.x, this.pos.z) < SEA - 1.2;
+    this.swim = feet < WATER - 1.2 && inRiver(this.pos.x, this.pos.z);
     if (this.swim) {
       this.crouch = this.aiming = false;
       if (!was) this.G.splash?.(this.pos.x, this.pos.z, -this.vy);
@@ -569,7 +537,7 @@ export class Player extends Human {
       this.ground = false;
       this.jumpT = 0;
     }
-    if (this.swim) this.vy = damp(this.vy, clamp((SEA - 1.35 - feet) * 4, -2, 2.2), 7, dt);
+    if (this.swim) this.vy = damp(this.vy, clamp((WATER - 1.35 - feet) * 4, -2, 2.2), 7, dt);
     else this.vy -= 14 * dt;
     this.kcc.computeColliderMovement(this.col, { x: this.mv.x * dt, y: this.vy * dt, z: this.mv.z * dt }, undefined, 0x00040001);
     const m = this.kcc.computedMovement(),

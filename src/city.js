@@ -206,6 +206,44 @@ export class City {
     }
     return b;
   }
+  // the edge of the road beside the nearest pavement, and which way traffic runs there
+  kerb(x, z) {
+    const b = this.pavement(x, z), H = b.e.w / 2 - 1.12, q = b.e.path.at(b.s, b.side * H), back = b.side < 0 && b.e.k ? Math.PI : 0;
+    return { x: q.x, z: q.z, yaw: Math.atan2(q.fx, q.fz) + back, px: b.x, pz: b.z, e: b.e, side: b.side, s: b.s };
+  }
+  // a kerb a proper drive away from somewhere
+  kerbFrom(from, lo = 180, hi = 520) {
+    let q;
+    for (let k = 0; k < 60; k++) {
+      const e = this.edges[Math.floor(Math.random() * this.edges.length)], m = e.path.at(e.path.len / 2), d = hyp(m.x - from.x, m.z - from.z);
+      if ((!this.walkable(e, 1) && !this.walkable(e, -1)) || d < lo || d > hi) continue;
+      q = this.kerb(m.x, m.z);
+      break;
+    }
+    return q || this.kerb(0, 0);
+  }
+  // every shop bay that faces a street: where its door is and which way it looks
+  fronts() {
+    if (this.fr) return this.fr;
+    const o = (this.fr = []);
+    for (const b of this.buildings) if (b.s === 0 && !b.w && b.p.length < 40) b.p.forEach((A, i) => {
+      const B = b.p[(i + 1) % b.p.length], L = hyp(B[0] - A[0], B[1] - A[1]);
+      if (L <= 4) return;
+      const ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L, nx = uz, nz = -ux, q = this.nearest((A[0] + B[0]) / 2 + nx, (A[1] + B[1]) / 2 + nz, 40);
+      if (!q || q.d - q.e.w / 2 >= 9.5) return;
+      const n = Math.max(1, Math.round(L / 5.6));
+      for (let k = 0; k < n; k++) {
+        const s = ((k + 0.5) * L) / n, x = A[0] + ux * s, z = A[1] + uz * s;
+        if (this.surface(x + nx * 1.2, z + nz * 1.2) !== 5) o.push({ b, i, k, x: x + nx * 0.2, z: z + nz * 0.2, yaw: Math.atan2(nx, nz) });
+      }
+    });
+    return o;
+  }
+  front(x, z) {
+    const f = this.fronts().filter((q) => !q.used).reduce((a, b) => (hyp(b.x - x, b.z - z) < hyp(a.x - x, a.z - z) ? b : a));
+    f.used = true;
+    return f;
+  }
   // ----- the way from one place to another, along the legal direction of each road -----
   route(from, to) {
     const A = this.nearest(from.x, from.z), B = this.nearest(to.x, to.z), ends = [[from.x, from.z], [to.x, to.z]];

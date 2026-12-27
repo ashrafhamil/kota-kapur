@@ -1,7 +1,7 @@
 // What people do besides walking: chat, sit, use phones, react to you, and argue about dented cars. Also impatient drivers.
 import * as THREE from 'three';
 import { Human, PEDS } from './people.js';
-import { N, HALF, P, CURB, blockPos, terrainH } from './layout.js';
+import { city, CURB } from './city.js';
 const V3 = THREE.Vector3,
   damp = THREE.MathUtils.damp,
   clamp = THREE.MathUtils.clamp,
@@ -10,25 +10,17 @@ const V3 = THREE.Vector3,
     h.yaw += Math.atan2(Math.sin(y - h.yaw), Math.cos(y - h.yaw)) * Math.min(1, k);
   };
 const SAY = {
-  bump: ['Hey, watch it!', 'Excuse you.', 'Mind where you walk.', 'Do you mind?'],
-  gun: ["Please, don't shoot!", 'Okay, okay!', 'Take it easy!'],
-  chat: [
-    'So I told them no.',
-    'You will never guess who called.',
-    'Rent went up again.',
-    'Did you see that game?',
-    'We should go to the beach.',
-    'That new noodle place is great.',
-    'No way. Really?',
-    'I have to be at work by nine.',
-  ],
-  phone: ["Yeah, I'm nearly there.", 'Can you hear me?', "Tell them I'll be late.", "I'll call you back."],
-  argue: ['Look what you did to my car!', 'Are you blind?', "You're paying for that!", 'Who taught you to drive?', 'That was brand new!'],
-  leave: ['Unbelievable.', 'Forget it.', 'Learn to drive!'],
-  look: ['Whoa, did you see that?', 'Somebody call someone!', 'Is everyone okay?'],
-  hello: ['Welcome in.', 'Hey there. Take a look around.', 'What can I get you?'],
-  cheers: ['Cheers!', "You're a legend!"],
-  honk: ['Move it!', 'Come on!', 'Get out of the road!'],
+  bump: ['Oi, jalan tengok depan!', 'Hah, langgar orang pulak.', 'Slow sikit, bang.', 'Apa ni?'],
+  gun: ['Jangan tembak, bang!', 'Okey, okey! Sabar!', 'Ya Allah, tolong!'],
+  chat: ['Aku dah cakap dah hari tu.', 'Weh, tengok bola semalam?', 'Sewa naik lagi bulan ni.', 'Jom pekena white coffee.', 'Tauge ayam hujung sana tu, padu.', 'Betul ke? Takkanlah.', 'Esok pukul sembilan dah kena masuk kerja.', 'Panas betul hari ni.'],
+  phone: ['Ha, dah nak sampai.', 'Hello? Dengar tak?', 'Cakap kat dia aku lambat.', 'Nanti aku call balik.'],
+  argue: ['Tengok apa kau buat kat kereta aku!', 'Buta ke?', 'Kau bayar ni!', 'Siapa ajar kau bawa kereta?', 'Baru lepas cat tu!'],
+  leave: ['Tak guna betul.', 'Dahlah, malas layan.', 'Pergi ambil lesen dulu!'],
+  look: ['Weh, nampak tak tadi?', 'Call polis, cepat!', 'Semua okey ke?'],
+  hello: ['Masuk, masuk.', 'Ya, cari apa?', 'Nak apa hari ni?'],
+  cheers: ['Terbaik!', 'Belanja lagi esok!'],
+  honk: ['Tepilah!', 'Cepat sikit!', 'Jangan berdiri tengah jalan!'],
+  rob: ['Ambik, ambik semua!', 'Jangan apa-apakan saya!', 'Ini je yang ada, bang!'],
 };
 const phoneG = new THREE.BoxGeometry(0.075, 0.15, 0.012),
   phoneM = new THREE.MeshStandardMaterial({ color: 0x0d0f12, roughness: 0.15, metalness: 0.5 });
@@ -143,27 +135,18 @@ export class Life {
     return d;
   }
   ground(x, z) {
-    const m = (v) => {
-      const r = (((v + HALF) % P) + P) % P;
-      return Math.min(r, P - r);
-    };
-    return Math.max(Math.abs(x), Math.abs(z)) < HALF && m(x) > 9 && m(z) > 9 ? CURB : terrainH(x, z);
+    return Math.max(0, city.height(x, z));
   }
-  // put someone back on their usual lap of the block
+  // put someone back on the nearest pavement
   rejoin(h) {
-    const i = clamp(Math.floor((h.pos.x + HALF) / P), 0, N - 1),
-      j = clamp(Math.floor((h.pos.z + HALF) / P), 0, N - 1);
-    let b = null;
-    for (let s = 0; s < 4; s++) {
-      const u = clamp(s % 2 ? (s === 1 ? -1 : 1) * (h.pos.z - blockPos(j)) : (s === 0 ? 1 : -1) * (h.pos.x - blockPos(i)), -36, 36),
-        q = this.G.people.pt(i, j, s, u, h.off),
-        d = Math.hypot(q.x - h.pos.x, q.z - h.pos.z);
-      if (!b || d < b.d) b = { d, s, u, q };
-    }
+    const b = city.pavement(h.pos.x, h.pos.z);
     h.act = null;
     h.next = 8 + Math.random() * 20;
-    if (b.d > 0.5) h.cross = { x: b.q.x, z: b.q.z, i, j, s: b.s, u: b.u, len: b.d };
-    else Object.assign(h, { i, j, s: b.s, u: b.u, cross: null });
+    h.off ??= 0;
+    h.dir ||= 1;
+    const q = this.G.people.pt(b.e, b.side, b.s, h.off);
+    Object.assign(h, { e: b.e, side: b.side, s: b.s });
+    h.cross = Math.hypot(q.x - h.pos.x, q.z - h.pos.z) > 0.5 ? { x: q.x, z: q.z, e: b.e, side: b.side, s: b.s } : null;
   }
 
   // ----- pedestrians -----
@@ -201,8 +184,8 @@ export class Life {
     }
     if (r < 0.46 && G.people.peds.length < G.q.peds - 1) {
       const m = new Human(G, pick(PEDS));
-      Object.assign(m, { i: h.i, j: h.j, s: h.s, u: h.u + 1.05, dir: h.dir, off: h.off, walk: 1.3, hp: 40, idleT: 0, next: 30 });
-      m.pos.copy(G.people.pt(m.i, m.j, m.s, m.u, m.off));
+      Object.assign(m, { e: h.e, side: h.side, s: h.s + 1.05, dir: h.dir, off: h.off, walk: 1.3, hp: 40, idleT: 0, next: 30 });
+      m.pos.copy(G.people.pt(m.e, m.side, m.s, m.off));
       G.people.peds.push(m);
       this.pair(h, m);
     } else if (r < 0.62) this.start(h, 'phone');
@@ -406,22 +389,18 @@ export class Life {
 
   // ----- arguments -----
   argue(v) {
-    if (v.argue || v.health <= 0 || v.rider || v.ai?.hw) return;
+    if (v.argue || v.health <= 0 || v.rider) return;
     const G = this.G,
       f = v.fwd,
       h = new Human(G, pick(PEDS));
     Object.assign(h, {
-      i: 0,
-      j: 0,
-      s: 0,
-      u: 0,
       off: 0,
       dir: 1,
       walk: 1.4,
       hp: 55,
       act: { k: 'argue', v, t: 15, w: 0, hit: 0.8, mad: Math.random() < 0.35 },
     });
-    h.pos.set(v.pos.x + f.z * 1.75, this.ground(v.pos.x, v.pos.z), v.pos.z - f.x * 1.75);
+    h.pos.set(v.pos.x - f.z * 1.75, this.ground(v.pos.x, v.pos.z), v.pos.z + f.x * 1.75);
     h.yaw = Math.atan2(f.x, f.z);
     G.people.peds.push(h);
     v.argue = h;
@@ -444,7 +423,7 @@ export class Life {
     if (a.back) {
       a.back -= dt;
       const f = v.fwd;
-      if (this.walk(h, v.pos.x + f.z * 1.6, v.pos.z - f.x * 1.6, 1.9, dt) < 0.55 || a.back <= 0) {
+      if (this.walk(h, v.pos.x - f.z * 1.6, v.pos.z + f.x * 1.6, 1.9, dt) < 0.55 || a.back <= 0) {
         v.argue = null;
         v.stuck = 0;
         h.gone = true;
@@ -526,7 +505,7 @@ export class Life {
     }
     if (v.wait < (cop ? 0.6 : 3.4)) return; // police do not queue at lights
     const f = v.fwd,
-      s = v.ai.lane === 0 ? -1 : 1,
+      s = v.ai.lane === 0 ? -1 : 1, // the kerb lane goes round on the right
       lx = f.z * s,
       lz = -f.x * s,
       clear =

@@ -8,21 +8,22 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { World } from './world.js';
 import { SkySystem } from './sky.js';
 import { Traffic, Vehicle, prepModel } from './vehicles.js';
-import { People, Player, prepChar, PEDS } from './people.js';
+import { People, Player, Human, prepChar, PEDS, SKINS } from './people.js';
 import { Hud } from './hud.js';
 import { Audio, STATIONS } from './audio.js';
 import { Missions } from './missions.js';
-import { Net, SKINS } from './net.js';
 import { Shop } from './shop.js';
 import { Combat } from './combat.js';
 import { Life } from './life.js';
 import { Places } from './places.js';
 import { Story } from './story.js';
+import { Robbery } from './rob.js';
 import { Pad } from './pad.js';
 import { Settings } from './settings.js';
 import { FINAL } from './final.js';
 import { U, tex, aniso } from './materials.js';
-import { blockPos, roadPos, HALF, EDGE, CURB, P, SEA } from './layout.js';
+import { city, setCity, CURB, WATER } from './city.js';
+import { placeShops, shop } from './spots.js';
 const $ = (s) => document.querySelector(s),
   V3 = THREE.Vector3,
   clamp = THREE.MathUtils.clamp,
@@ -33,7 +34,7 @@ const Q = {
   medium: { scale: 0.8, shadow: 2048, shadowR: 85, traffic: 12, peds: 22, parked: 16, carHi: 26, bloom: true },
   high: { scale: 1, shadow: 3072, shadowR: 110, traffic: 18, peds: 34, parked: 24, carHi: 42, bloom: true },
 };
-const qn = QS.get('q') || localStorage.getItem('oc_q') || 'medium';
+const qn = QS.get('q') || localStorage.getItem('kk_q') || 'medium';
 class Input {
   constructor(map) {
     this.d = {};
@@ -94,7 +95,7 @@ class Game {
     this.R = R;
     this.q = { ...Q[qn] };
     this.wanted = 0;
-    this.money = +(localStorage.getItem('oc_money') || 500);
+    this.money = +(localStorage.getItem('kk_money') || 500);
     this.focus = new V3();
     this.camYaw = Math.PI;
     this.camPitch = 0.16;
@@ -126,26 +127,32 @@ class Game {
     this.ev = new R.EventQueue(true);
     const A = (this.assets = { people: {}, anims: {} });
     let n = 0;
-    const cars = ['sedan', 'hatch', 'suv', 'van', 'coupe', 'concept', 'hypercar', 'offroad', 'wedge', 'bike', 'boat'],
-      tot = cars.length + PEDS.length + 9,
+    const cars = ['sedan', 'hatch', 'suv', 'van', 'coupe', 'concept', 'hypercar', 'offroad', 'bike'],
+      tot = cars.length + PEDS.length + 7,
       G = (u, t) =>
         loadModel('assets/' + u).then((x) => {
           prog(++n / tot, t);
           return x;
         });
-    const air = G('city/airport.glb', 'Opening the airport'),
-      [b, na, pr, am, af, pl] = await Promise.all([
-        G('city/buildings.glb', 'Raising the skyline'),
-        G('city/nature.glb', 'Planting trees'),
-        G('city/props.glb', 'Placing street furniture'),
-        G('people/anim_m.glb', 'Teaching people to walk'),
-        G('people/anim_f.glb', 'Teaching people to walk'),
-        G('people/Male_Adult_09.glb', 'Waking you up'),
-        ...cars.map((c) => G(`cars/${c}.glb`, 'Parking cars').then((g) => prepModel(c, g))),
-        ...[...PEDS, 'Police_Male_01'].map((p) => G(`people/${p}.glb`, 'Filling the streets').then((g) => (A.people[p] = prepChar(g)))),
+    const [map, na, pr, am, af, pl] = await Promise.all([
+        fetch('assets/city/ipoh.json').then((x) => x.json()),
+        G('city/nature.glb', 'Menanam pokok'),
+        G('city/props.glb', 'Menyusun perabot jalan'),
+        G('people/anim_m.glb', 'Mengajar orang berjalan'),
+        G('people/anim_f.glb', 'Mengajar orang berjalan'),
+        G('people/Male_Adult_09.glb', 'Mengejutkan kau'),
+        ...cars.map((c) => G(`cars/${c}.glb`, 'Meletak kereta').then((g) => prepModel(c, g))),
+        ...[...PEDS, 'Police_Male_01'].map((p) => G(`people/${p}.glb`, 'Memenuhkan jalan').then((g) => (A.people[p] = prepChar(g)))),
       ]);
-    A.airport = await air;
-    A.buildings = b.scene;
+    setCity(map);
+    placeShops();
+    const S = shop('safe'),
+      out = (q) => ({ x: q.x + Math.sin(q.yaw) * 1.2, z: q.z + Math.cos(q.yaw) * 1.2, yaw: q.yaw });
+    this.home = out(S);
+    // where you wake up afterwards: the clinic, or the police station's front step
+    this.clinic = { ...city.kerb(-150, 40), yaw: 0 };
+    this.lockup = { ...city.kerb(-190, -130), yaw: 0 };
+    for (const q of [this.clinic, this.lockup]) ((q.x = q.px), (q.z = q.pz));
     A.nature = na.scene;
     A.props = pr.scene;
     const trim = (g) => {
@@ -163,7 +170,7 @@ class Game {
     A.people.Male_Adult_09 = prepChar(pl);
     A.leaf = tex('leaf_broad.png', true);
     A.palm = tex('leaf_palm.png', true);
-    prog(0.95, 'Building the city');
+    prog(0.95, 'Membina Ipoh');
     await new Promise((f) => setTimeout(f, 30));
     this.world = new World(this.scene, R, this.phys);
     await this.world.build(A);
@@ -180,15 +187,14 @@ class Game {
     this.people = new People(this);
     this.life = new Life(this);
     this.places = new Places(this);
-    this.places.build(A);
     this.player = new Player(this);
     this.hud = new Hud(this);
     this.missions = new Missions(this);
-    this.net = new Net(this);
     this.shop = new Shop(this);
     this.combat = new Combat(this);
     this.pad = new Pad(this);
     this.story = new Story(this);
+    this.rob = new Robbery(this);
     if (this.shop.d.skin !== SKINS[0]) this.player.setSkin(this.shop.d.skin);
     const L = (this.head = new THREE.SpotLight(0xfff0d8, 0, 75, 0.56, 0.55, 1.25));
     this.scene.add(L, L.target);
@@ -228,7 +234,6 @@ class Game {
     this.rs = this.q.scale;
     this.resize();
     addEventListener('resize', () => this.resize());
-    this.home = { x: blockPos(3) + 2, z: blockPos(3) + 40.5, yaw: 0 };
     const at = (QS.get('at') || '').split(',').map(Number);
     if (at.length > 1) this.home = { x: at[0], z: at[1], yaw: at[2] || 0 };
     this.player.teleport(this.home.x, CURB + 0.02, this.home.z, this.home.yaw);
@@ -242,14 +247,15 @@ class Game {
       this.people.update(0.02);
     }
     this.boot = this.traffic.boot = this.people.boot = false;
-    const v = (this.gift = new Vehicle(this, 'coupe', this.home.x - 6, 0.05, this.home.z + 3.7, Math.PI / 2, { paint: 0xa80c10 }));
     if (!at[1]) {
+      this.traffic.clear(S.kerb.x, S.kerb.z);
+      const v = (this.gift = new Vehicle(this, 'coupe', S.kerb.x, 0.05, S.kerb.z, S.kerb.yaw, { paint: 0xa80c10 }));
       v.keep = true;
       this.traffic.list.push(v);
-    } else v.remove();
+    }
     this.camPos.copy(this.player.pos).add(new V3(0, 3, 5));
     this.frame(1 / 60, true);
-    prog(1, 'Ready');
+    prog(1, 'Siap');
   }
   fx() {
     // pooled smoke / dust / sparks sprites
@@ -352,7 +358,7 @@ class Game {
   }
   pay(n) {
     this.money += n;
-    localStorage.setItem('oc_money', Math.round(this.money));
+    localStorage.setItem('kk_money', Math.round(this.money));
   }
   crime(n) {
     const b = Math.ceil(this.wanted);
@@ -379,7 +385,7 @@ class Game {
       h.yaw = Math.atan2(v.fwd.x, v.fwd.z);
       h.model.position.y = 0;
       h.group.rotation.set(0, h.yaw, 0);
-      Object.assign(h, { i: 0, j: 0, s: 0, u: 0, off: 0, dir: 1, walk: 1.4, hp: 60 });
+      Object.assign(h, { off: 0, dir: 1, walk: 1.4, hp: 60 });
       this.life.rejoin(h);
       this.people.peds.push(h);
       h.knock({ x: l.x * 0.6, y: 3, z: l.z * 0.6 });
@@ -439,17 +445,7 @@ class Game {
     p.punchSide = !p.punchSide;
     const f = [Math.sin(p.yaw), Math.cos(p.yaw)];
     setTimeout(() => {
-      for (const q of this.net.peers.values()) {
-        const dx = q.pos.x - p.pos.x,
-          dz = q.pos.z - p.pos.z,
-          d = Math.hypot(dx, dz);
-        if (!q.car && !q.downed && d < 1.6 && (dx * f[0] + dz * f[1]) / d > 0.5) {
-          this.audio.thud(0.6);
-          this.net.hit(q, 14, 1, f[0] * 2.6, f[1] * 2.6);
-          return;
-        }
-      }
-      for (const h of this.people.peds) {
+      for (const h of this.places.in ? this.places.in.people : this.people.peds) {
         const dx = h.pos.x - p.pos.x,
           dz = h.pos.z - p.pos.z,
           d = Math.hypot(dx, dz);
@@ -458,7 +454,8 @@ class Game {
           this.audio.thud(0.6);
           h.knock({ x: f[0] * 2.6, y: 1.2, z: f[1] * 2.6 }, 0.6);
           this.people.scare(h.pos.x, h.pos.z, 15);
-          this.crime(0.3);
+          if (h.cop) h.hit = 1.2;
+          this.crime(h.cop ? 1 : 0.3);
           return;
         }
       }
@@ -470,7 +467,6 @@ class Game {
     let b = null,
       m = r;
     for (const v of this.traffic.list) {
-      if (v.driver === 'net') continue;
       const f = v.fwd,
         dx = this.player.pos.x - v.pos.x,
         dz = this.player.pos.z - v.pos.z,
@@ -502,17 +498,14 @@ class Game {
     if (v.driver === 'npc') {
       this.crime(v.siren ? 1.2 : 0.45);
       const f = v.fwd,
-        h = new (Object.getPrototypeOf(Player))(this, v.siren ? PEDS[4] : PEDS[Math.floor(Math.random() * PEDS.length)]);
-      const x = v.pos.x + f.z * 1.9,
-        z = v.pos.z - f.x * 1.9;
+        h = new Human(this, v.siren ? 'Police_Male_01' : PEDS[Math.floor(Math.random() * PEDS.length)]);
+      // the driver's door is on the right
+      const x = v.pos.x - f.z * 1.9,
+        z = v.pos.z + f.x * 1.9;
       h.pos.set(x, Math.max(0, v.pos.y - 0.4), z);
-      const i = clamp(Math.floor((x + HALF) / P), 0, 6),
-        j = clamp(Math.floor((z + HALF) / P), 0, 6);
-      Object.assign(h, { i, j, s: 0, u: 0, off: 0, dir: 1, walk: 1.3, hp: 40 });
-      const q = this.people.pt(i, j, 0, clamp(x - blockPos(i), -38, 38), 0);
-      h.u = clamp(x - blockPos(i), -38, 38);
-      h.cross = { x: q.x, z: q.z, i, j, s: 0, u: h.u, len: Math.hypot(q.x - x, q.z - z) };
-      h.knock({ x: f.z * 2.5, y: 1.5, z: -f.x * 2.5 }, 0.5);
+      Object.assign(h, { off: 0, dir: 1, walk: 1.3, hp: 40 });
+      this.life.rejoin(h);
+      h.knock({ x: -f.z * 2.5, y: 1.5, z: f.x * 2.5 }, 0.5);
       this.people.peds.push(h);
       this.people.scare(x, z, 16);
     }
@@ -555,23 +548,7 @@ class Game {
         );
         return h ? null : [x, z];
       };
-    if (v.spec.boat)
-      v.dock = [2.1, -2.1]
-        .map(tryAt)
-        .find(
-          (q) =>
-            q &&
-            this.phys.castRay(
-              new R.Ray({ x: q[0], y: v.pos.y + 3, z: q[1] }, { x: 0, y: -1, z: 0 }),
-              3.6,
-              true,
-              undefined,
-              undefined,
-              undefined,
-              v.phys.body,
-            ),
-        );
-    const e = v.dock || tryAt(v.spec.boat ? 2.1 : 1.65) || tryAt(-1.65) || [v.pos.x, v.pos.z];
+    const e = tryAt(-1.65) || tryAt(1.65) || [v.pos.x, v.pos.z];
     const top = e[0] === v.pos.x ? 1.6 : 0;
     v.driver = null;
     v.ctl = { t: 0, s: 0, h: true };
@@ -580,14 +557,14 @@ class Game {
     p.group.rotation.set(0, 0, 0);
     p.teleport(
       e[0],
-      v.spec.boat ? (v.dock ? v.pos.y + 1 : SEA - 1.1) : Math.max(0, v.pos.y - v.spec.w.rad) + 0.15 + top,
+      (v.pos.y < -1 ? v.pos.y + 0.6 : Math.max(0, v.pos.y - v.spec.w.rad)) + 0.15 + top,
       e[1],
       Math.atan2(f.x, f.z),
     );
     p.cur = p.prev = null;
     p.mv.set(0, 0, 0);
     this.audio.door();
-    if (Math.abs(v.speed) > 9 && !v.spec.boat) {
+    if (Math.abs(v.speed) > 9) {
       p.hurt(Math.abs(v.speed) * 1.1);
       if (p.hp > 0) p.knock({ x: v.vel.x * 0.8, y: 2, z: v.vel.z * 0.8 });
     }
@@ -595,18 +572,19 @@ class Game {
   wasted(busted) {
     if (this.over) return;
     this.over = 3.6;
+    this.busted = busted;
     this.hud.big_(
-      busted ? 'Busted' : 'Wasted',
-      busted ? 'The police took a cut of your cash' : 'Hospital bill: $' + Math.min(500, Math.round(this.money * 0.1)),
+      busted ? 'Kena Cekup' : 'Tumbang',
+      busted ? 'Polis rampas sebahagian duit kau' : 'Bil klinik: RM' + Math.min(500, Math.round(this.money * 0.1)),
       'bad',
     );
     this.pay(-Math.min(busted ? 800 : 500, Math.round(this.money * 0.1)));
-    if (this.missions.cur) this.missions.end(false, busted ? 'You were arrested' : 'You died');
+    if (this.missions.cur) this.missions.end(false, busted ? 'Kau kena tahan' : 'Kau tumbang');
     if (!busted && !this.player.car && !this.player.down) this.player.knock({ x: 0, y: 1, z: 1 });
   }
   respawn() {
     this.over = 0;
-    this.net.safe = 4;
+    this.places.leave(true);
     this.player.crouch = false;
     for (const h of this.people.peds) if (h.cop) h.gone = true;
     if (this.combat.heli) this.combat.drop();
@@ -619,13 +597,14 @@ class Game {
     p.hp = 100;
     p.col.setEnabled(true);
     p.group.rotation.set(0, 0, 0);
-    p.teleport(this.home.x, CURB + 0.05, this.home.z, this.home.yaw);
+    const q = this.busted ? this.lockup : this.clinic;
+    p.teleport(q.x, CURB + 0.05, q.z, q.yaw);
     p.cur = p.prev = null;
     this.wanted = 0;
     this.spot = null;
     for (const v of this.traffic.list) if (v.siren) ((v.touched = v.left = true), (v.siren = false), (v.ai = null), (v.driver = null));
     this.focus.copy(p.pos);
-    this.camYaw = this.home.yaw;
+    this.camYaw = q.yaw;
   }
   police(dt) {
     const p = this.player,
@@ -672,7 +651,7 @@ class Game {
     const spd = p.car ? Math.abs(p.car.speed) : 0;
     if (((w < 3 && cl < 6.5 && p.car) || this.foot < 2.1) && spd < 1.5 && !p.down) {
       this.bust = (this.bust || 0) + dt;
-      this.hud.msg('Being arrested — move!', 0.3, 'warn');
+      this.hud.msg('Polis tengah gari kau. Lari!', 0.3, 'warn');
       if (this.bust > 3.2) {
         this.bust = 0;
         this.wasted(true);
@@ -689,13 +668,13 @@ class Game {
     const S = (this.spot ||= { p: p.pos.clone(), t: 40 });
     S.t = cl < 75 ? 0 : S.t - dt;
     /* waiting where it happened is not getting away: the first cars get 40 s to arrive */ this.evading =
-      cl > 75 && !(S.t > 0 && S.p.distanceTo(p.pos) < 40);
+      !this.places.in && cl > 75 && !(S.t > 0 && S.p.distanceTo(p.pos) < 40);
     if (this.evading) {
       this.evT += dt;
       if (this.evT > 9) {
         this.wanted = Math.max(0, Math.ceil(this.wanted) - 1);
         this.evT = 3;
-        if (!this.wanted) this.hud.msg('You lost the cops', 3);
+        if (!this.wanted) this.hud.msg('Polis dah hilang jejak', 3);
       }
     } else this.evT = Math.max(0, this.evT - dt);
   }
@@ -719,15 +698,12 @@ class Game {
     }
     if (I.hit('KeyV')) this.camView = (this.camView + 1) % 3;
     const sky = I.hit('KeyT') ? 'T' : I.hit('KeyB') ? 'B' : '';
-    if (sky && !this.net.leads) this.hud.msg('Only the player who has been here longest can change the time or weather', 2.5);
-    else if (sky === 'T') {
+    if (sky === 'T') {
       this.sky.hour = (this.sky.hour + 3) % 24;
-      this.hud.msg('Time skipped', 1.2);
-      this.net.sky();
+      this.hud.msg('Masa dilajukan', 1.2);
     } else if (sky) {
       this.sky.rainTarget = this.sky.rainTarget ? 0 : 1;
-      this.hud.msg(this.sky.rainTarget ? 'Rain rolling in' : 'Skies clearing', 1.6);
-      this.net.sky();
+      this.hud.msg(this.sky.rainTarget ? 'Hujan nak turun' : 'Langit dah cerah', 1.6);
     }
     if (I.hit('KeyN')) {
       this.audio.muted = !this.audio.muted;
@@ -736,6 +712,7 @@ class Game {
     if (this.over) return;
     if (I.hit('KeyF')) {
       if (v) this.exit();
+      else if (p.swim) this.climb();
       else if (!p.down) {
         const c = this.nearestCar();
         if (c) this.enter(c);
@@ -752,20 +729,41 @@ class Game {
       }
       if (I.hit('KeyH')) (this.audio.horn(c, true), this.people.scare(c.pos.x, c.pos.z, 12));
       if (I.hit('KeyQ')) {
-        this.audio.station = (this.audio.station + 1) % 4;
+        this.audio.station = (this.audio.station + 1) % STATIONS.length;
         this.hud.msg(STATIONS[this.audio.station], 2, 'car');
       }
-      if (c.phys.flipped > 2.2) this.hud.msg('Press <k>F</k> to climb out, then <k>F</k> again to flip it', 0.4);
+      if (c.phys.flipped > 2.2) this.hud.msg('Tekan <k>F</k> untuk keluar, <k>F</k> sekali lagi untuk terbalikkan kereta', 0.4);
     }
     const c = !p.car && !p.down && this.nearestCar();
     const st = this.story.frame(dt),
-      sh = st || this.shop.frame();
+      sh = st || (p.swim && this.bank() ? '<k>F</k> Panjat tebing' : '') || this.rob.frame(dt) || this.shop.frame();
     this.combat.controls(dt);
     this.hud.hint(
       this.hud.big
-        ? (this.pad.on ? 'Right stick and <k>E</k>' : 'Move the mouse and click') + ' to set or clear a waypoint'
-        : sh || this.missions.hint || (c ? `<k>F</k> ${c.driver === 'npc' ? 'Steal' : 'Drive'} ${c.name}` : ''),
+        ? (this.pad.on ? 'Stik kanan dan <k>E</k>' : 'Gerak tetikus dan klik') + ' untuk letak atau buang destinasi'
+        : sh || this.missions.hint || (c ? `<k>F</k> ${c.driver === 'npc' ? 'Rembat' : 'Naik'} ${c.name}` : ''),
     );
+  }
+  // the river walls are too high to jump; find a place to pull yourself out
+  bank() {
+    const p = this.player.pos;
+    for (let r = 0.6; r < 3.2; r += 0.5)
+      for (let a = 0; a < 6.28; a += 0.39) {
+        const x = p.x + Math.sin(a) * r,
+          z = p.z + Math.cos(a) * r,
+          s = city.surface(x, z);
+        if (s !== 3 && s !== 5 && s !== 1) return [p.x + Math.sin(a) * (r + 1.1), p.z + Math.cos(a) * (r + 1.1), a];
+      }
+    return null;
+  }
+  climb() {
+    const b = this.bank(),
+      p = this.player;
+    if (!b) return;
+    p.swim = false;
+    p.teleport(b[0], CURB + 0.05, b[1], b[2]);
+    p.cur = p.prev = null;
+    p.mv.set(0, 0, 0);
   }
   camera(dt) {
     if (this.story.shot(this.cam, dt)) {
@@ -814,7 +812,7 @@ class Game {
       T.z += Math.sin(this.camYaw) * (0.38 + aim * 0.14);
     }
     if (cock) {
-      const o = new V3(0.36, v.spec.h - v.spec.w.rad - 0.36, 0.12).applyQuaternion(v.group.quaternion);
+      const o = new V3(-0.36, v.spec.h - v.spec.w.rad - 0.36, 0.12).applyQuaternion(v.group.quaternion);
       T.copy(v.group.position).add(o);
     }
     this.focus.copy(p.pos);
@@ -834,7 +832,7 @@ class Game {
     }
     this.cl = L < (this.cl ?? L) ? L : damp(this.cl ?? L, L, 5, dt);
     const c = this.cam.position.copy(T).addScaledVector(d, -this.cl);
-    c.y = Math.max(c.y, -1.2);
+    c.y = Math.max(c.y, city.surface(c.x, c.z) === 3 ? WATER + 0.3 : 0.2);
     this.shake = Math.max(0, (this.shake || 0) - dt * 1.6);
     const k = this.shake * this.shake * 0.35;
     c.x += (Math.random() - 0.5) * k;
@@ -865,7 +863,6 @@ class Game {
           }
         p.step(1 / 60, this.over || this.story.scene ? { k: () => 0, hit: () => 0 } : I, this.camYaw);
         for (const v of L) v.step(1 / 60);
-        this.net.step();
         this.phys.step(this.ev);
         if (p.car || this.wanted)
           for (const v of L)
@@ -889,7 +886,6 @@ class Game {
         }
       }
       p.frame(dt, a, this.cam);
-      this.net.frame(dt);
       this.traffic.update(dt);
       this.people.update(dt);
       this.life.frame(dt);
@@ -898,7 +894,7 @@ class Game {
       this.combat.update(dt);
       this.missions.frame(dt);
       this.world.update(dt, this.focus);
-      if (p.car && p.car.pos.y < (p.car.spec.boat ? -4 : -2.3)) {
+      if (p.car && p.car.pos.y < WATER - 0.4) {
         const c = p.car;
         c.health = 0;
         c.sunk = true;
@@ -975,10 +971,10 @@ class Game {
       };
     for (const c of this.traffic.list) {
       const y = c.pos.y - c.spec.w.rad;
-      if (y < 0.6 && y > -0.3 && Math.max(Math.abs(c.pos.x), Math.abs(c.pos.z)) < EDGE + 12)
+      if (y < 0.6 && y > -0.3)
         put(c.pos.x, y + 0.025, c.pos.z, c.spec.half[0] * 2.6, c.spec.half[2] * 2.35, Math.atan2(c.fwd.x, c.fwd.z));
     }
-    for (const h of [...this.people.peds, p, ...this.net.humans])
+    for (const h of [...this.people.peds, p])
       if (!h.car && !h.down) put(h.pos.x, h.pos.y + 0.015, h.pos.z, 0.8, 0.8, 0);
     this.blob.count = b;
     this.blob.instanceMatrix.needsUpdate = true;
@@ -1012,77 +1008,6 @@ class Game {
     }
   }
 }
-// ----- online menu + chat -----
-function online(go) {
-  const nm = $('#nm'),
-    rm = $('#rm'),
-    ns = $('#ns'),
-    say = $('#say'),
-    note = (t, bad) => {
-      ns.textContent = t;
-      ns.classList.toggle('bad', !!bad);
-    },
-    clean = (s) =>
-      s
-        .toUpperCase()
-        .replace(/[^A-Z0-9]/g, '')
-        .slice(0, 12);
-  nm.value = localStorage.getItem('oc_name') || '';
-  const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join('');
-  rm.value = clean(location.hash.slice(1)) || fresh();
-  const join = async () => {
-    if (G.net.on) return go();
-    const code = (rm.value = clean(rm.value));
-    if (code.length < 3) return note('Use at least 3 letters or numbers for the room code.', true);
-    $('#join').disabled = true;
-    note('Connecting…');
-    try {
-      if (!(await Net.available())) throw new Error('Online play only works on the hosted version of the game.');
-      localStorage.setItem('oc_name', nm.value.trim());
-      await G.net.join(code, nm.value.trim(), G.shop.d.skin);
-      G.net.start();
-      history.replaceState(null, '', '#' + code);
-      G.player.teleport(G.home.x + (G.net.id % 6) * 1.3, CURB + 0.05, G.home.z, G.home.yaw);
-      G.player.cur = G.player.prev = null;
-      G.net.safe = 4;
-      $('#join').textContent = 'Resume';
-      rm.disabled = nm.disabled = true;
-      ns.textContent = 'Send friends this link: ';
-      const a = document.createElement('a');
-      a.href = a.textContent = location.href;
-      ns.append(a);
-      ns.classList.remove('bad');
-      go();
-      G.hud.msg('Room ' + code, 4);
-    } catch (e) {
-      note(e.message, true);
-    }
-    $('#join').disabled = false;
-  };
-  $('#join').onclick = join;
-  rm.onkeydown = nm.onkeydown = (e) => {
-    if (e.key === 'Enter') join();
-  };
-  addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && G.net.on && !G.paused && e.target !== say) {
-      G.I.d = {};
-      say.style.display = 'block';
-      say.focus();
-      e.preventDefault();
-    }
-  });
-  say.onkeydown = (e) => {
-    if (e.key === 'Enter') {
-      G.net.chat(say.value);
-      say.value = '';
-    }
-    if (e.key === 'Enter' || e.key === 'Escape') {
-      say.style.display = 'none';
-      say.blur();
-      e.stopPropagation();
-    }
-  };
-}
 const G = (window.G = new Game());
 G.load((f, t) => {
   $('#bar i').style.width = f * 100 + '%';
@@ -1105,7 +1030,7 @@ G.load((f, t) => {
         G.I.mb = {};
         if (G.audio.on) G.audio.c.suspend();
         $('#menu').classList.remove('off');
-        $('#play').textContent = 'Resume';
+        $('#play').textContent = 'Sambung';
       };
     $('#load').style.display = 'none';
     $('#ready').style.display = 'block';
@@ -1126,7 +1051,7 @@ G.load((f, t) => {
     document.querySelectorAll('[data-q]').forEach((b) => {
       b.classList.toggle('sel', b.dataset.q === qn);
       b.onclick = () => {
-        localStorage.setItem('oc_q', b.dataset.q);
+        localStorage.setItem('kk_q', b.dataset.q);
         if (location.search) location.replace(location.pathname + location.hash);
         else location.reload();
       };
@@ -1145,7 +1070,6 @@ G.load((f, t) => {
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
-    online(go);
     G.settings.menu(G);
     if (QS.get('auto')) go();
     window.READY = true;
@@ -1153,5 +1077,5 @@ G.load((f, t) => {
   .catch((e) => {
     console.error(e);
     window.ERR = String(e.stack || e);
-    $('#tip').textContent = 'Could not start: ' + e.message;
+    $('#tip').textContent = 'Tak dapat mula: ' + e.message;
   });

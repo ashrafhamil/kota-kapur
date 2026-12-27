@@ -318,4 +318,4 @@ export class Audio {
     }
   }
 }
-export const STATIONS = ['Radio Off', 'Bay City FM — Lo-Fi', 'Pulse 122 — Electro', 'Sundown — Ambient'];
+export const STATIONS = ['Radio mati', 'Kapur FM · santai', 'Kinta 122 · elektronik', 'Senja · tenang'];

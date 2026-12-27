@@ -12,6 +12,10 @@ const MODERN = [0xdedbd3, 0xc8c4ba, 0xb9c0c4, 0xe6dfcf, 0xcdbfa8, 0xa9adb0];
 const TIMBER = [0x2f5d50, 0x6b3a26, 0x3b5f7a, 0x7c2f2a, 0x4a4036, 0x86703c];
 // invented shop names, none of them a real business
 export const NAMES = ['KOPITIAM SERI PELANGI', 'KEDAI RUNCIT PAK MAT', 'NASI KANDAR WAK DIN', 'TAUGE AYAM AH LEK', 'KEDAI EMAS DELIMA', 'FARMASI SIHAT SELALU', 'KEDAI JAM WAKTU', 'BENGKEL MOTOR ABANG LAN', 'KEDAI KAIN MELATI', 'DOBI BERSERI', 'GUNTING RAMBUT SEGAK', 'KEDAI BUKU BAKTI', 'ROTI CANAI SUBUH', 'BISKUT KAMPAR ROAD', 'TELEFON & AKSESORI', 'KEDAI BASIKAL LAJU', 'PUSAT ELEKTRIK TERANG', 'KEDAI KOPI PUTIH LAMA', 'STUDIO GAMBAR KENANGAN', 'PERABOT JATI INDAH', 'KEDAI UBAT TERATAI', 'CENDOL PAK SU', 'HARDWARE KUKUH', 'KEDAI KASUT TAPAK'];
+// signs for the shops you can walk into; `src/spots.js` puts them on their buildings
+export const OWN = ['RUMAH SEWA ABANG LONG', 'KOPITIAM SERI PELANGI', 'BUTIK MELATI', 'KEDAI SENAPANG RIMBA', 'BENGKEL ABANG LAN', 'KEDAI RUNCIT PAK MAT', 'KEDAI EMAS DELIMA', 'PAJAK GADAI MAJU', 'KEDAI JAM WAKTU', 'FARMASI SIHAT SELALU'];
+const ALL = [...NAMES.filter((n) => !OWN.includes(n)), ...OWN], RND = ALL.length - OWN.length;
+export const signId = (n) => ALL.indexOf(n);
 const SIGNC = [['#8c1f1a', '#ffe7a8'], ['#0f4c3a', '#fff3d0'], ['#1c2f5c', '#ffffff'], ['#e8b923', '#6a1410'], ['#f4efe2', '#9c1f1a'], ['#23262a', '#ffd35c']];
 
 function sheet() {
@@ -70,8 +74,8 @@ export function facadeMaterial() {
   return m;
 }
 export function signMaterial() {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 24 * 64; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
-  NAMES.forEach((n, i) => { const [bg, fg] = SIGNC[i % 6], y = i * 64; g.fillStyle = bg; g.fillRect(0, y, 1024, 64); g.strokeStyle = fg; g.lineWidth = 3; g.strokeRect(7, y + 6, 1010, 52); g.fillStyle = fg; g.font = `bold 42px ${['Georgia', 'Arial', 'Trebuchet MS'][i % 3]}`; g.fillText(n, 512, y + 34, 960); });
+  const c = document.createElement('canvas'); c.width = 1024; c.height = ALL.length * 64; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
+  ALL.forEach((n, i) => { const [bg, fg] = SIGNC[i % 6], y = i * 64; g.fillStyle = bg; g.fillRect(0, y, 1024, 64); g.strokeStyle = fg; g.lineWidth = 3; g.strokeRect(7, y + 6, 1010, 52); g.fillStyle = fg; g.font = `bold 42px ${['Georgia', 'Arial', 'Trebuchet MS'][i % 3]}`; g.fillText(n, 512, y + 34, 960); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 6;
   return patch(new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }), { key: 'fsign', emis: 'totalEmissiveRadiance+=diffuseColor.rgb*uNight*.9;' });
 }
@@ -115,14 +119,14 @@ export function building(b, M, S, front, solid) {
     const deep = old && b.p.length < 40 && L > 4, inn = deep ? FIVE : 0;
     for (let k = 0; k < bays; k++) {
       const s0 = k * w, s1 = s0 + w, q = rng(b.i + i * 131 + k * 17), col = old ? lin(LIME[Math.floor(q() * LIME.length)]) : base, tim = lin(TIMBER[Math.floor(q() * TIMBER.length)]), up = old && q() < 0.35 ? [T.shutter, T.arch, T.louvre][Math.floor(q() * 3)] : upper, y1 = CURB + G0;
-      wall(s0, s1, CURB - 0.2, y1, inn, T.shop + Math.floor(q() * 8), col, tim, 1, 1);
+      wall(s0, s1, CURB - 0.2, y1, inn, b.sign?.[i + ',' + k] !== undefined ? T.shop + 3 : T.shop + Math.floor(q() * 8), col, tim, 1, 1);
       if (b.l > 1) wall(s0, s1, y1, top, 0, up, col, tim, Math.max(1, Math.round(w / 5.6)), b.l - 1);
       if (deep) { const a = at(s0, y1), c = at(s1, y1), d = at(s1, y1, inn), e = at(s0, y1, inn); M.quad(a, c, d, e, [0, -1, 0], 1, 1, T.soffit, col); wall(s0, s1, y1 - 0.75, y1, 0, T.plain, col, undefined, 1, 0.2); const p = at(s0, 0, 0.24); M.box(p[0], CURB, p[2], 0.24, 0.24, y1 - 0.7, [nx, nz], T.plain, col); M.box(p[0], CURB, p[2], 0.32, 0.32, CURB + 0.45, [nx, nz], T.conc, [1, 1, 1]); solid?.(p[0], p[2], 0.25); }
       // pilaster, cornice and a parapet that changes from shop to shop
       if (old) { const p = at(s0, 0, -0.06); M.box(p[0], y1, p[2], 0.2, 0.12, top + 0.5, [nx, nz], T.plain, col); const m = at(s0 + w / 2, 0, -0.1), h = 0.7 + Math.floor(q() * 3) * 0.45; M.box(m[0], top - 0.18, m[2], w / 2, 0.2, top + 0.06, [nx, nz], T.plain, col); const r = at(s0 + w / 2, 0, 0.12); M.box(r[0], top, r[2], w / 2, 0.12, top + h, [nx, nz], T.plain, col); if (q() < 0.5) M.box(r[0], top + h, r[2], w * 0.28, 0.12, top + h + 0.8, [nx, nz], T.gable, col); }
       else if (b.l > 1) { const m = at(s0 + w / 2, 0, -0.12); M.box(m[0], top - 0.1, m[2], w / 2, 0.14, top + 0.75, [nx, nz], T.plain, col); if (upper !== T.office) for (let f = 1; f < b.l; f++) { const y = CURB + G0 + (f - 1) * FH, l = at(s0 + w / 2, 0, -0.35); if (f < 9) M.box(l[0], y - 0.12, l[2], w / 2, 0.36, y + 0.02, [nx, nz], T.conc, [1, 1, 1]); } }
       // signboard over the shop, sometimes a striped awning or an air-conditioner
-      if (q() < 0.86 && w > 3) { const id = Math.floor(q() * NAMES.length), o = -0.16, y = y1 - 0.72, hw = w * 0.44, c0 = s0 + w / 2, a = at(c0 + hw, y, o), d = at(c0 - hw, y, o), e = at(c0 - hw, y + 0.78, o), f = at(c0 + hw, y + 0.78, o), v0 = 1 - (id + 1) / 24, j = S.p.length / 3; S.p.push(...a, ...d, ...e, ...f); for (let z = 0; z < 4; z++) S.n.push(...N); S.u.push(0, v0, 1, v0, 1, v0 + 1 / 24, 0, v0 + 1 / 24); S.ix.push(j, j + 1, j + 2, j, j + 2, j + 3); }
+      const own = b.sign?.[i + ',' + k]; if (own !== undefined || (q() < 0.86 && w > 3)) { const id = own ?? Math.floor(q() * RND), o = -0.16, y = y1 - 0.72, hw = w * 0.44, c0 = s0 + w / 2, a = at(c0 + hw, y, o), d = at(c0 - hw, y, o), e = at(c0 - hw, y + 0.78, o), f = at(c0 + hw, y + 0.78, o), v0 = 1 - (id + 1) / ALL.length, j = S.p.length / 3; S.p.push(...a, ...d, ...e, ...f); for (let z = 0; z < 4; z++) S.n.push(...N); S.u.push(0, v0, 1, v0, 1, v0 + 1 / ALL.length, 0, v0 + 1 / ALL.length); S.ix.push(j, j + 1, j + 2, j, j + 2, j + 3); }
       if (!deep && q() < 0.6) { const c1 = lin([0xa33328, 0x2c6a52, 0x2f5684, 0xc9962e][Math.floor(q() * 4)]), a = at(s1 - 0.2, y1 - 1.35, -1.7), d = at(s0 + 0.2, y1 - 1.35, -1.7), e = at(s0 + 0.2, y1 - 0.8, 0), f = at(s1 - 0.2, y1 - 0.8, 0); M.quad(a, d, e, f, [nx * 0.3, 0.95, nz * 0.3], 1, 1, T.plain, c1); M.quad(d, a, f, e, [0, -1, 0], 1, 1, T.plain, c1.map((v) => v * 0.6)); }
       if (b.l > 1 && q() < 0.4) { const p = at(s0 + w * (0.2 + q() * 0.6), 0, -0.3); M.box(p[0], y1 + 0.25, p[2], 0.4, 0.17, y1 + 0.85, [nx, nz], T.conc, [1.5, 1.5, 1.5]); }
     }

@@ -115,10 +115,11 @@ const norm = (g) => {
   o.setIndex(g.index);
   return o;
 };
+const STATION = { x: -567, z: -72, yaw: 1.16 };
 const CH = 160; // size of one square of merged city geometry
 export class World {
   constructor(scene, R, phys) {
-    Object.assign(this, { scene, R, phys, buildings: [], seats: [], knock: new Map(), debris: [], fountains: [], near: [], batches: [], lamps: [], t: 0 });
+    Object.assign(this, { scene, R, phys, buildings: [], seats: [], knock: new Map(), debris: [], fountains: [], near: [], batches: [], lamps: [], bays: [], t: 0 });
   }
   fixed(desc) {
     return this.phys.createCollider(desc.setFriction(0.9));
@@ -231,7 +232,17 @@ export class World {
       for (const s of [1, -1]) {
         if (!city.walkable(e, s)) continue;
         if (e.r) strip(e.path, s * (H - 0.28), a, b, 0.045, YE), strip(e.path, s * (H - 0.46), a, b, 0.045, YE);
-        else for (let q = a + 4; q < b - 4; q += 6) strip(e.path, s * (H - 1), q, q + 0.1, 0.95, WH);
+        else {
+          // kerbside bays, some of them taken
+          const r = rng(e.i * 131 + s + 7);
+          let q = a + 4, k = 0;
+          for (; q + 6 < b - 3; q += 6, k++) {
+            strip(e.path, s * (H - 1.05), q, q + 0.1, 1, WH);
+            const t = r(), c = r(), p = e.path.at(q + 3, s * (H - 1.12)), back = s < 0 && e.k ? Math.PI : 0;
+            if (t < 0.5) this.bays.push({ key: `${e.i},${s},${k}`, x: p.x, z: p.z, b: c, yaw: Math.atan2(p.fx, p.fz) + back });
+          }
+          if (k) strip(e.path, s * (H - 1.05), q, q + 0.1, 1, WH);
+        }
       }
       for (const arc of [e.fw, e.bw]) {
         if (!arc?.sig) continue;
@@ -252,6 +263,7 @@ export class World {
     const C = new Map(), key = (b) => Math.floor(b.p[0][0] / CH) + ',' + Math.floor(b.p[0][1] / CH), sm = signMaterial(), tri = { p: [], i: [] };
     const front = (x, z) => { const q = city.nearest(x, z, 40); return q ? q.d - q.e.w / 2 : 1e9; };
     for (const b of city.buildings) {
+      if (b.p.every((q) => Math.hypot(q[0] - STATION.x, q[1] - STATION.z) < 75)) continue; // built separately in landmarks()
       const k = key(b), c = C.get(k) || C.set(k, { m: new Mesher(), s: new Mesher() }).get(k), r = building(b, c.m, c.s, front, (x, z, w) => this.fixed(this.R.ColliderDesc.cuboid(w, 2, w).setTranslation(x, 2, z)));
       b.top = r.top;
       const n = b.p.length;
@@ -432,7 +444,7 @@ export class World {
       this.fixed(this.R.ColliderDesc.cuboid(2.3, 8, 2.3).setTranslation(X, 8, Z));
     }
     // railway station: a long white front with domes, looking east over the forecourt garden
-    const S = { x: -552, z: 5, yaw: 1.24 }, P = (a, y, b) => [S.x + Math.cos(S.yaw) * a + Math.sin(S.yaw) * b, y, S.z - Math.sin(S.yaw) * a + Math.cos(S.yaw) * b], pt = (g, m, a, y, b) => add(g, m, ...P(a, y, b), S.yaw);
+    const S = STATION, P = (a, y, b) => [S.x + Math.cos(S.yaw) * a + Math.sin(S.yaw) * b, y, S.z - Math.sin(S.yaw) * a + Math.cos(S.yaw) * b], pt = (g, m, a, y, b) => add(g, m, ...P(a, y, b), S.yaw);
     pt(box(112, 9, 13), white, 0, 4.5, -4); pt(box(26, 15, 16), white, 0, 7.5, -4); pt(cyl(6.6, 6.6, 3.6, 28), white, 0, 16.8, -4); pt(dome(6.6), white, 0, 18.6, -4);
     const dark = new THREE.MeshStandardMaterial({ color: 0x2a2f31, roughness: 0.6 }), arch = (w, h) => { const s = new THREE.Shape(); s.moveTo(-w, 0); s.lineTo(-w, h - w); s.absarc(0, h - w, w, Math.PI, 0, true); s.lineTo(w, 0); return new THREE.ShapeGeometry(s, 10); };
     for (const s of [-1, 1]) { pt(box(9, 13, 15), white, s * 52, 6.5, -4); pt(cyl(3.4, 3.4, 2, 20), white, s * 52, 14, -4); pt(dome(3.4), white, s * 52, 15, -4); pt(dome(1.7), white, s * 11.5, 15, 2.6); }

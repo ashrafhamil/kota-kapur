@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { SPECS, CarBody, BoatBody } from './carphysics.js';
+import { SPECS, CarBody } from './carphysics.js';
 import { Human, PEDS } from './people.js';
 import { patch } from './materials.js';
-import { N, P, LANES, DIRS, rightOf, roadPos, blockPos, BLOCK, HALF, EDGE, rng, terrainH, hwPath, HW, SEA } from './layout.js';
+import { city } from './city.js';
 // role -> colour, roughness, metalness, paint mask, emissive kind (1 head, 2 tail)
 const ROLE = {
   paint: [1, 1, 1, 0.2, 0.25, 1, 0],
@@ -111,11 +111,6 @@ export function prepModel(type, gltf) {
     K = SPECS[type],
     [body, glass] = roleGeo(meshesOf(s.getObjectByName('Body')), true),
     [low] = roleGeo(meshesOf(s.getObjectByName('BodyLow')), false);
-  if (K.boat) {
-    low.computeBoundingSphere();
-    MODELS[type] = { body, glass, low };
-    return;
-  }
   const [wheel] = roleGeo(meshesOf(s.getObjectByName('Wheel_FL')), false),
     [wl] = roleGeo(meshesOf(s.getObjectByName('WheelLow')), false);
   const lw = (
@@ -180,11 +175,11 @@ export class Vehicle {
     const base = type === 'police' || type === 'taxi' ? 'sedan' : type;
     this.type = type;
     this.base = base;
-    this.phys = new (SPECS[base].boat ? BoatBody : CarBody)(G.R, G.phys, base, x, y, z, yaw);
+    this.phys = new CarBody(G.R, G.phys, base, x, y, z, yaw);
     const s = (this.spec = this.phys.spec),
       m = MODELS[type];
     this.hero = s.hero;
-    this.name = type === 'police' ? 'Police Cruiser' : type === 'taxi' ? 'Taxi' : s.name;
+    this.name = type === 'police' ? 'Kereta Peronda' : type === 'taxi' ? 'Teksi' : s.name;
     this.paint = new THREE.Color(
       o.paint ??
         (type === 'police'
@@ -220,7 +215,7 @@ export class Vehicle {
     this.low = mk(m.low, carMat, true);
     this.hi.children.forEach((c) => (c.position.y = -s.w.rad));
     this.low.position.y = -s.w.rad;
-    this.wn = s.boat ? [] : s.bike ? [0, 2] : [0, 1, 2, 3];
+    this.wn = s.bike ? [0, 2] : [0, 1, 2, 3];
     this.wheels = this.wn.map((i) => {
       const w = mk(m.wheel, wheelMat, false),
         rr = i < 2 ? s.w.rad / s.w.rr : 1;
@@ -299,7 +294,7 @@ export class Vehicle {
   }
   // push the bodywork in at a world position
   dent(at, depth) {
-    if (this.spec.bike || this.spec.boat) return;
+    if (this.spec.bike) return;
     const D = this.uC.dent.value,
       q = this.group.quaternion.clone().invert(),
       l = new THREE.Vector3(at.x - this.pos.x, at.y - this.pos.y, at.z - this.pos.z).applyQuaternion(q),
@@ -316,7 +311,7 @@ export class Vehicle {
     for (const d of this.uC.dent.value) d.set(0, 0, 0, 0);
   }
   crash(dv) {
-    if (this.spec.bike && this.driver && this.driver !== 'net' && dv > 6.5) this.G.thrown(this);
+    if (this.spec.bike && this.driver && dv > 6.5) this.G.thrown(this);
     this.health = Math.max(0, this.health - (dv - 2) * 1.5 * (this.hero ? 0.8 : 1) * (1 - 0.22 * (this.mods?.armor || 0)));
     this.dirt = Math.min(1, (100 - this.health) / 90);
     const v = this.last || this.vel,
@@ -385,18 +380,9 @@ export class Vehicle {
     this.dead = true;
   }
 }
-// ---------------- lane graph + AI driving ----------------
-const lanePt = (i, j, d, lane, along) => {
-  const f = DIRS[d],
-    r = rightOf(f),
-    o = LANES[lane];
-  return [roadPos(i) + r[0] * o + f[0] * along, roadPos(j) + r[1] * o + f[1] * along];
-};
-const valid = (i, j, d) => {
-  const a = i + DIRS[d][0],
-    b = j + DIRS[d][1];
-  return a >= 0 && b >= 0 && a <= N && b <= N;
-};
+// ---------------- AI driving along the lanes of the real streets ----------------
+const heading = (q) => Math.atan2(q.fx, q.fz),
+  bend = (a, b) => Math.atan2(a.fx * b.fz - a.fz * b.fx, a.fx * b.fx + a.fz * b.fz); // below zero is a left turn
 export class Traffic {
   constructor(G) {
     this.G = G;
@@ -405,106 +391,81 @@ export class Traffic {
     this.pk = new Map();
     this.t = 0;
   }
-  // extend a car's queue of way-points past its next junction
+  // extend a car's queue of way-points to the end of its road and through the next junction
   extend(v) {
-    const a = v.ai;
-    if (a.hw) return this.along(v);
-    let ni = a.i + DIRS[a.d][0],
-      nj = a.j + DIRS[a.d][1];
-    for (let s = a.s0 ?? 14; s < P - 16; s += 7) {
-      const p = lanePt(a.i, a.j, a.d, a.lane, s);
-      v.q.push({ x: p[0], z: p[1] });
-    }
+    const a = v.ai,
+      arc = a.arc,
+      end = arc.len - arc.t1;
+    for (let s = a.s0 ?? arc.t0; s < end - 2; s += 7) v.q.push(city.lanePt(arc, a.lane, s));
     a.s0 = undefined;
-    const sp = lanePt(ni, nj, a.d, a.lane, -17.2);
-    v.q.push({ x: sp[0], z: sp[1], stop: a.d % 2 });
-    let opts = [0, 1, 3].map((k) => [k, (a.d + k) % 4]).filter(([k, d]) => valid(ni, nj, d));
-    let ch;
+    const A = city.lanePt(arc, a.lane, end);
+    v.q.push({ x: A.x, z: A.z, stop: arc });
+    const opts = city.next(arc);
+    let n;
     if (a.target) {
-      const T = a.target();
-      const f = ([k, d]) => Math.hypot(roadPos(ni + DIRS[d][0]) - T.x, roadPos(nj + DIRS[d][1]) - T.z);
-      ch = opts.sort((x, y) => f(x) - f(y))[0];
+      // chasing: whichever road leads there soonest
+      const D = this.field(a.target());
+      n = opts.reduce((x, y) => (y.len + D[y.b] < x.len + D[x.b] ? y : x));
     } else {
-      const l = opts.filter(([k]) => k === 0 || (k === 3 ? a.lane === 1 : a.lane === 0));
-      opts = l.length ? l : opts;
-      ch = opts[Math.floor(Math.random() * opts.length)];
-      if (l.length > 1 && Math.random() < 0.35) ch = l.find((o) => o[0] === 0) || ch;
+      const w = opts.map((o) => 0.35 + Math.max(0, Math.cos(bend(A, o.path.at(o.t0))))),
+        k = w.reduce((x, y) => x + y, 0);
+      let r = Math.random() * k;
+      n = opts[w.findIndex((x) => (r -= x) <= 0)] || opts[0];
     }
-    const [k, d] = ch,
-      nl = k === 0 ? a.lane : k === 3 ? 1 : 0;
-    if (k !== 0) {
-      const A = lanePt(ni, nj, a.d, a.lane, k === 3 ? -10.5 : -6),
-        B = lanePt(ni, nj, d, nl, k === 3 ? 10.5 : 7),
-        C = DIRS[a.d][0] ? [B[0], A[1]] : [A[0], B[1]];
-      for (let t = 0; t <= 1.001; t += 0.2) {
-        const u = 1 - t;
-        v.q.push({ x: u * u * A[0] + 2 * u * t * C[0] + t * t * B[0], z: u * u * A[1] + 2 * u * t * C[1] + t * t * B[1], slow: 1 });
+    const start = n.path.at(n.t0),
+      turn = bend(A, start),
+      lane = Math.max(0, turn < -0.6 ? 0 : turn > 0.6 ? n.lanes - 1 : Math.min(a.lane, n.lanes - 1)),
+      B = city.lanePt(n, lane, n.t0),
+      den = A.fx * B.fz - A.fz * B.fx,
+      gap = Math.hypot(B.x - A.x, B.z - A.z);
+    if (gap > 1.5) {
+      // a curve that leaves along one lane and joins along the other
+      const k = Math.abs(den) > 0.25 ? ((B.x - A.x) * B.fz - (B.z - A.z) * B.fx) / den : gap / 2,
+        t = Math.min(gap, Math.max(0, k)),
+        C = n === arc.twin ? { x: (A.x + B.x) / 2 + A.fx * 7, z: (A.z + B.z) / 2 + A.fz * 7 } : { x: A.x + A.fx * t, z: A.z + A.fz * t },
+        m = Math.max(2, Math.ceil(gap / 3.5));
+      for (let i = 1; i <= m; i++) {
+        const q = i / m,
+          u = 1 - q;
+        v.q.push({ x: u * u * A.x + 2 * u * q * C.x + q * q * B.x, z: u * u * A.z + 2 * u * q * C.z + q * q * B.z, slow: Math.abs(turn) > 0.45 });
       }
-    } else {
-      const p = lanePt(ni, nj, d, nl, 0);
-      v.q.push({ x: p[0], z: p[1] });
     }
-    v.ai = { ...a, i: ni, j: nj, d, lane: nl };
+    a.arc = n;
+    a.lane = lane;
   }
-  spawn(type, i, j, d, lane, s, ai = {}) {
-    const p = lanePt(i, j, d, lane, s),
-      f = DIRS[d];
-    for (const v of this.list) if (Math.hypot(v.pos.x - p[0], v.pos.z - p[1]) < 11) return null;
-    const v = new Vehicle(this.G, type, p[0], 0.05, p[1], Math.atan2(f[0], f[1]), { driver: 'npc' });
-    v.ai = { i, j, d, lane, s0: s + 5, cruise: 9.5 + Math.random() * 4, ...ai };
+  // driving distance from every junction to a place, shared by all the cars going there
+  field(T) {
+    const F = this.fl;
+    if (F && performance.now() - F.t < 1200) return F.D;
+    const q = city.nearest(T.x, T.z),
+      D = new Float64Array(city.nodes.length).fill(1e9),
+      into = (this.into ||= city.nodes.map((_, n) => city.arcs.filter((a) => a.b === n))),
+      open = [q.e.a];
+    D[q.e.a] = q.s;
+    if (q.e.k) ((D[q.e.b] = q.e.path.len - q.s), open.push(q.e.b));
+    while (open.length) {
+      const n = open.shift();
+      for (const a of into[n]) if (D[n] + a.len < D[a.a] - 0.01) ((D[a.a] = D[n] + a.len), open.push(a.a));
+    }
+    this.fl = { t: performance.now(), D };
+    return D;
+  }
+  spawn(type, arc, lane, s, ai = {}) {
+    const p = city.lanePt(arc, lane, s);
+    for (const v of this.list) if (Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < 11) return null;
+    const v = new Vehicle(this.G, type, p.x, 0.05, p.z, heading(p), { driver: 'npc' });
+    v.ai = { arc, lane, s0: s + 5, cruise: (arc.e.r ? 11 : 7.5) + Math.random() * 3, ...ai };
     this.extend(v);
     this.mount(v);
-    v.phys.body.setLinvel({ x: f[0] * 7, y: 0, z: f[1] * 7 }, true);
+    v.phys.body.setLinvel({ x: p.fx * 6, y: 0, z: p.fz * 6 }, true);
     this.list.push(v);
     return v;
-  }
-  // follow the ring highway, then hand over to the street grid at its end
-  along(v) {
-    const a = v.ai,
-      H = hwPath(),
-      o = LANES[a.lane] + 1.7;
-    for (let k = 0; k < 3; k++) {
-      a.n += a.hw;
-      const q = H[a.n];
-      if (!q) {
-        const e = a.hw > 0,
-          d = DIRS.findIndex((f) => f[0] === (e ? 1 : -1));
-        v.ai = { ...a, hw: 0, i: e ? 0 : N, j: N, d, lane: 1, s0: 14, cruise: 10 + Math.random() * 3 };
-        return this.extend(v);
-      }
-      v.q.push({ x: q.x - q.fz * o * a.hw, z: q.z + q.fx * o * a.hw });
-    }
-  }
-  highway() {
-    const c = this.G.focus;
-    if (Math.max(Math.abs(c.x), -c.z) < HALF - 110 && c.z < HALF - 60) return;
-    const H = hwPath();
-    if (this.list.reduce((n, v) => n + !!v.ai?.hw, 0) >= Math.min(9, this.max)) return;
-    for (let k = 0; k < 8; k++) {
-      const n = 3 + Math.floor(Math.random() * (H.length - 6)),
-        q = H[n],
-        D = Math.hypot(q.x - c.x, q.z - c.z);
-      if (D < 95 || D > 215 || (D < 150 && !this.G.hidden(q.x, q.z))) continue;
-      const hw = Math.random() < 0.5 ? 1 : -1,
-        lane = Math.random() < 0.5 ? 0 : 1,
-        o = LANES[lane] + 1.7,
-        x = q.x - q.fz * o * hw,
-        z = q.z + q.fx * o * hw;
-      if (this.list.some((v) => Math.hypot(v.pos.x - x, v.pos.z - z) < 14)) continue;
-      const v = new Vehicle(this.G, this.pick(), x, 0.05, z, Math.atan2(q.fx * hw, q.fz * hw), { driver: 'npc' });
-      v.ai = { hw, n, lane, cruise: 19 + Math.random() * 6 };
-      this.extend(v);
-      this.mount(v);
-      v.phys.body.setLinvel({ x: q.fx * hw * 17, y: 0, z: q.fz * hw * 17 }, true);
-      this.list.push(v);
-      return;
-    }
   }
   // make room for a car that has to stand in one exact place
   clear(x, z, r = 5.5) {
     const G = this.G;
     for (const v of [...this.list])
-      if (v !== G.player.car && v.driver !== 'net' && Math.hypot(v.pos.x - x, v.pos.z - z) < r) {
+      if (v !== G.player.car && Math.hypot(v.pos.x - x, v.pos.z - z) < r) {
         if (v.parked) this.pk.delete(v.parked);
         v.remove();
         this.list.splice(this.list.indexOf(v), 1);
@@ -518,18 +479,21 @@ export class Traffic {
     }
   }
   randomSpawn(minD, maxD, type, ai) {
-    const c = this.G.focus;
-    for (let n = 0; n < 14; n++) {
-      const i = Math.floor(Math.random() * (N + 1)),
-        j = Math.floor(Math.random() * (N + 1)),
-        d = Math.floor(Math.random() * 4);
-      if (!valid(i, j, d)) continue;
-      const s = 16 + Math.random() * (P - 48),
-        p = lanePt(i, j, d, 0, s),
-        D = Math.hypot(p[0] - c.x, p[1] - c.z);
-      if (D < minD || D > maxD) continue;
-      if (D < 120 && !this.G.hidden(p[0], p[1])) continue;
-      return this.spawn(type || this.pick(), i, j, d, Math.random() < 0.5 ? 0 : 1, s, ai);
+    const c = this.G.focus,
+      L = city.around(c.x, c.z, maxD);
+    if (!L.length) return null;
+    for (let n = 0; n < 16; n++) {
+      const e = L[Math.floor(Math.random() * L.length)],
+        arc = e.bw && Math.random() < 0.5 ? e.bw : e.fw,
+        a = arc.t0 + 3,
+        b = arc.len - arc.t1 - 7;
+      if (b < a || (!e.r && Math.random() < 0.35)) continue;
+      const s = a + Math.random() * (b - a),
+        lane = Math.floor(Math.random() * arc.lanes),
+        p = city.lanePt(arc, lane, s),
+        D = Math.hypot(p.x - c.x, p.z - c.z);
+      if (D < minD || D > maxD || (D < 120 && !this.G.hidden(p.x, p.z))) continue;
+      return this.spawn(type || this.pick(), arc, lane, s, ai);
     }
     return null;
   }
@@ -549,37 +513,16 @@ export class Traffic {
                 ? 'taxi'
                 : r < 0.96
                   ? 'coupe'
-                  : ['wedge', 'concept', 'offroad', 'hypercar'][Math.floor(Math.random() * 4)];
+                  : ['concept', 'offroad', 'hypercar'][Math.floor(Math.random() * 4)];
   }
   parkedUpdate() {
-    // kerbside cars from a fixed seed so the city stays consistent
+    // the same cars always stand in the same bays
     const c = this.G.focus,
       want = [];
-    for (let i = 0; i < N; i++)
-      for (let j = 0; j < N; j++) {
-        const bx = blockPos(i),
-          bz = blockPos(j);
-        if (Math.abs(bx - c.x) > 130 || Math.abs(bz - c.z) > 130) continue;
-        const r = rng(i * 131 + j * 17 + 3),
-          h = BLOCK / 2 + 1.15;
-        for (let s = 0; s < 4; s++)
-          for (let u = -27; u <= 27; u += 9) {
-            const a = r(),
-              b = r();
-            if (a > 0.42) continue;
-            const key = `${i},${j},${s},${u}`,
-              [nx, nz] = [
-                [0, 1],
-                [1, 0],
-                [0, -1],
-                [-1, 0],
-              ][s],
-              x = bx + nx * h + nz * u,
-              z = bz + nz * h - nx * u,
-              D = Math.hypot(x - c.x, z - c.z);
-            if (D < 105) want.push({ key, x, z, D, b, yaw: Math.atan2(nx, nz) + Math.PI / 2 });
-          }
-      }
+    for (const w of this.G.world.bays) {
+      const D = Math.hypot(w.x - c.x, w.z - c.z);
+      if (D < 105) want.push({ ...w, D });
+    }
     want.sort((a, b) => a.D - b.D);
     const keep = new Set(want.slice(0, this.G.q.parked).map((w) => w.key));
     for (const [k, v] of this.pk)
@@ -606,7 +549,7 @@ export class Traffic {
                   ? 'van'
                   : w.b < 0.93
                     ? 'coupe'
-                    : ['concept', 'wedge', 'offroad', 'hypercar'][Math.floor(w.b * 1e4) % 4];
+                    : ['concept', 'offroad', 'hypercar'][Math.floor(w.b * 1e4) % 3];
       const v = new Vehicle(this.G, T, w.x, 0.05, w.z, w.yaw, {
         parked: w.key,
         paint: SPECS[T].hero ? HERO[Math.floor(w.b * 1e5) % HERO.length] : PAINTS[Math.floor(w.b * 1e5) % PAINTS.length],
@@ -615,6 +558,23 @@ export class Traffic {
       this.list.push(v);
       n++;
     }
+  }
+  // side streets wait for whoever is already coming along the main road
+  giveWay(v, arc) {
+    if (arc.e.r || !city.at[arc.b].some((e) => e.r) || (v.held || 0) > 7) return false;
+    const [x, z] = city.nodes[arc.b];
+    for (const o of this.list)
+      if (o !== v && Math.abs(o.speed) > 2 && !o.parked) {
+        const dx = x - o.pos.x,
+          dz = z - o.pos.z,
+          d = Math.hypot(dx, dz);
+        if (d < 9 + o.speed * 1.5 && (d < 7 || (dx * o.fwd.x + dz * o.fwd.z) / d > 0.7) && Math.abs(o.fwd.x * v.fwd.x + o.fwd.z * v.fwd.z) < 0.8) {
+          v.held = (v.held || 0) + 1 / 60;
+          return true;
+        }
+      }
+    v.held = Math.max(0, (v.held || 0) - 1 / 240);
+    return false;
   }
   drive(v, dt) {
     const G = this.G,
@@ -674,9 +634,10 @@ export class Traffic {
         qz = w.z;
         if (s > 45) break;
         if (w.stop !== undefined) {
-          const g = G.world.green(w.stop);
-          if (g === 'r' || (g === 'a' && s > sp * 1.3)) want = Math.min(want, Math.max(0, (s - 4.2) * 0.55));
-          break;
+          const g = city.light(w.stop, G.world.t);
+          if (g === 'r' || (g === 'a' && s > sp * 1.3) || (g === 'g' && !w.stop.sig && s < 16 && this.giveWay(v, w.stop)))
+            want = Math.min(want, Math.max(0, (s - 2.6) * 0.55));
+          if (s > 3) break;
         }
       }
     }
@@ -750,7 +711,7 @@ export class Traffic {
       let n = 0;
       for (let i = this.list.length - 1; i >= 0; i--) {
         const v = this.list[i];
-        if (v.driver === 'player' || v.driver === 'net') continue;
+        if (v.driver === 'player') continue;
         const D = Math.hypot(v.pos.x - c.x, v.pos.z - c.z);
         if (v.driver === 'npc' && !v.ai?.cop) n++;
         if (
@@ -766,8 +727,7 @@ export class Traffic {
           this.list.splice(i, 1);
         }
       }
-      this.highway();
-      if (n < this.max) this.randomSpawn(this.boot ? 55 : 30, 190);
+      if (n < this.max) this.randomSpawn(this.boot ? 25 : 30, 190);
     }
   }
 }
