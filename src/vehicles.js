@@ -95,12 +95,12 @@ function atlas() {
 }
 const CAR_PARS = `uniform vec3 uPaint,uFin,uSun; uniform vec4 uLight,uLit,uCar; uniform float uDirt; uniform sampler2D uAtl; varying vec4 vMat; varying vec3 vLP; float ek,cao,cdirt;
   float word(vec2 u,float s){ vec2 c=clamp(u,.02,.98); float i=step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.); return i*smoothstep(.25,.6,texture2D(uAtl,vec2((s+c.x)*.5,(1.-c.y)*0.+.0156+c.y*.18)).r); }
-  vec3 livery(vec3 p){ float sd=step(.66,abs(p.x)),sx=sign(p.x),e=.004+fwidth(p.y);
+  vec3 livery(vec3 p){ float sd=step(.66,abs(p.x)),sx=sign(p.x),e=.004+fwidth(p.y); vec3 o;
     if(uCar.y<1.5){ vec3 c=vec3(.80,.81,.81),bl=vec3(.012,.055,.30),ye=vec3(.85,.56,.02),re=vec3(.55,.012,.02); float y=p.y-.02*p.z,s=p.z+p.y*.55;
       float b=smoothstep(-e,e,y-.515)*smoothstep(e,-e,y-.70),q=smoothstep(-e,e,y-.715)*smoothstep(e,-e,y-.745),r=smoothstep(-e,e,y-.465)*smoothstep(e,-e,y-.50); float f=fwidth(s)+.004,cut=smoothstep(-f,f,s+1.0);
       c=mix(c,bl,sd*b*cut); c=mix(c,ye,sd*q*cut); c=mix(c,re,sd*r*cut); float ch=smoothstep(-f,f,abs(fract(s*3.2)-.5)-.25); c=mix(c,mix(bl,ye,ch),sd*smoothstep(-e,e,y-.465)*smoothstep(e,-e,y-.745)*(1.-cut)*smoothstep(-f,f,s+1.75));
-      c=mix(c,vec3(.9),sd*word(vec2(.5-sx*(p.z-.02)/.86,(y-.505)/.205),0.)); float up=smoothstep(.76,.80,p.y)*step(1.,p.z)*(1.-sd); c=mix(c,bl,up*word(vec2(.5+p.x/.86,.5-(p.z-1.52)/.30),0.)); float bk=step(p.z,-2.)*step(.75,p.y)*(1.-sd); return mix(c,bl,bk*word(vec2(.5-(p.x-.0)/.34,(p.y-.83)/.085),0.)); }
-    vec3 c=mix(vec3(.46,.012,.016),vec3(.78,.78,.76),smoothstep(-e,e,p.y-.815)); c=mix(c,vec3(.85,.55,.03),smoothstep(-e,e,p.y-.79)*smoothstep(e,-e,p.y-.815)); return mix(c,vec3(.88),sd*word(vec2(.5-sx*(p.z-.36)/.62,(p.y-.50)/.17),1.)); }`;
+      c=mix(c,vec3(.9),sd*word(vec2(.5-sx*(p.z-.02)/.86,(y-.505)/.205),0.)); float up=smoothstep(.76,.80,p.y)*step(1.,p.z)*(1.-sd); c=mix(c,bl,up*word(vec2(.5+p.x/.86,.5-(p.z-1.52)/.30),0.)); float bk=step(p.z,-2.)*step(.75,p.y)*(1.-sd); o=mix(c,bl,bk*word(vec2(.5-(p.x-.0)/.34,(p.y-.83)/.085),0.)); } else {
+    vec3 c=mix(vec3(.46,.012,.016),vec3(.78,.78,.76),smoothstep(-e,e,p.y-.815)); c=mix(c,vec3(.85,.55,.03),smoothstep(-e,e,p.y-.79)*smoothstep(e,-e,p.y-.815)); o=mix(c,vec3(.88),sd*word(vec2(.5-sx*(p.z-.36)/.62,(p.y-.50)/.17),1.)); } return o; }`;
 const DENT = `for(int i=0;i<5;i++){ vec3 dv=transformed-uDent[i].xyz; float dk=uDent[i].w*exp(-dot(dv,dv)*2.6); transformed+=normalize(vec3(-uDent[i].x*.8,-.06,-uDent[i].z+.001))*dk*smoothstep(.22,.5,position.y)*(.88+.24*sin(position.x*7.+position.y*9.+position.z*5.)); }`;
 const bend_ = (mat, frag, extra = '') => {
   const o = mat.onBeforeCompile;
@@ -120,7 +120,7 @@ const makeCarMat = (uC) =>
       uniforms: { uPaint: uC.paint, uFin: uC.fin, uSun: U.sunDir, uLight: uC.light, uLit: uC.lit, uCar: uC.car, uDirt: uC.dirt, uDent: uC.dent, uAtl: atlas() },
       pars: CAR_PARS,
       map: `ek=floor(vMat.w); cao=clamp((vMat.w-ek-.05)/.9,0.,1.); vec3 lp=vLP; vec3 pc=uPaint; if(uCar.y>.5&&vMat.z>.5) pc=livery(lp);
-      float nearK=smoothstep(14.,3.,length(vViewPosition)); pc*=1.+(h21(floor((lp.xy+lp.zz*vec2(.7,.3))*520.))-.5)*.35*uFin.z*nearK*vMat.z;
+      vec3 fq=lp*900.; float nearK=smoothstep(1.1,.3,max(length(fwidth(lp))*900.,.3)); pc*=1.+(h21(floor(fq.xy)+floor(fq.z)*7.31)-.5)*.16*uFin.z*nearK*vMat.z;
       diffuseColor.rgb*=mix(vec3(1.),pc,vMat.z);
       // road dust gathers low down, scratches and soot come with damage
       float gr=vns(lp.zy*vec2(2.2,5.)+lp.x*3.+uCar.w*40.),low=smoothstep(.70,.16,lp.y)*(.25+.75*gr)*(.25+.5*fract(uCar.w*7.3)); cdirt=clamp(low*step(uCar.z,1.5)+uDirt*vns(lp.xz*3.+lp.y*5.),0.,1.)*max(vMat.z,.55*step(ek,.5)*step(.012,vColor.r));`,
@@ -132,7 +132,7 @@ const makeCarMat = (uC) =>
       // lacquer: a sharp reflection over the softer base coat, plus the sun's own glint
       end: `{ vec3 cv=normalize(vViewPosition); float nv=saturate(dot(normal,cv)),cF=(.045+.955*pow(1.-nv,5.))*max(vMat.z,.0)*(1.-cdirt*.85);
       #ifdef USE_ENVMAP
-      outgoingLight=outgoingLight*(1.-cF)+getIBLRadiance(cv,normal,.03)*cF*cao;
+      outgoingLight=outgoingLight*(1.-cF)+getIBLRadiance(cv,normal,.03)*cF*cao*(1.-.6*uNight);
       #endif
       vec3 sv=normalize((viewMatrix*vec4(uSun,0.)).xyz); float nh=saturate(dot(normal,normalize(cv+sv))),lit=clamp(dot(reflectedLight.directDiffuse,vec3(1.))/(dot(diffuseColor.rgb,vec3(1.))*(1.-metalnessFactor)*1.2+.004),0.,1.); outgoingLight+=vec3(1.,.93,.82)*lit*(1.-uNight)*vMat.z*(1.-cdirt)*(pow(nh,1400.)*9.+pow(nh,90.)*.12); }`,
     }),
@@ -143,7 +143,7 @@ const makeCarMat = (uC) =>
           `if(ek==10.){ vec2 u=vColor.rg; vec2 q=uCar.x<99.5?vec2((mod(uCar.x,4.)+u.x)*.25,1.-(floor(uCar.x*.25)+1.-u.y)*.0625):vec2((uCar.x-100.+u.x)*.125,1.-(704.+(1.-u.y)*96.)/1024.); diffuseColor.rgb=texture2D(uAtl,q).rgb*.8+.004; } else diffuseColor.rgb*=vColor.rgb;
           diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.17,.135,.10),vec3(.03),uDirt),cdirt*.75);`,
         )
-        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=cao; reflectedLight.indirectSpecular*=cao*cao; reflectedLight.directDiffuse*=.45+.55*cao; reflectedLight.directSpecular*=cao;'),
+        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=cao; reflectedLight.indirectSpecular*=cao*cao*(1.-.75*uNight); reflectedLight.directDiffuse*=.45+.55*cao; reflectedLight.directSpecular*=cao;'),
     // the driver folds away to nothing unless someone is driving
     'if(uCar.z<.5&&((aMat.w>=11.&&aMat.w<12.)||aMat.w>=13.)) transformed=vec3(0.,.6,0.);',
   );
@@ -154,7 +154,7 @@ const makeGlassMat = (uC) =>
       key: 'carglass',
       uniforms: { uDent: uC.dent, uCar: uC.car },
       pars: 'varying vec4 vMat; varying vec3 vLP;',
-      end: `{ float fg=pow(1.-saturate(dot(normal,normalize(vViewPosition))),4.); diffuseColor.a=mix(vMat.x,.95,fg); outgoingLight=totalDiffuse+totalSpecular*1.9/max(diffuseColor.a,.05); }`,
+      end: `{ float fg=pow(1.-saturate(dot(normal,normalize(vViewPosition))),4.); diffuseColor.a=mix(vMat.x,.95,fg); outgoingLight=totalDiffuse+totalSpecular*(1.9-1.2*uNight)/max(diffuseColor.a,.05); }`,
     }),
     (f) => f,
   );
@@ -254,10 +254,21 @@ export function prepModel(type, gltf) {
       .rotateY(a)
       .translate(x, r, z),
   );
+  // where the glow of the lamps belongs: the middle of the lamps on one side
+  const spot = (role) => {
+    const v = [0, 0, 0, 0];
+    for (const m of meshesOf(s.getObjectByName('Body'))) {
+      if (m.material.name.replace(/\.\d+$/, '') !== role) continue;
+      const P = m.geometry.attributes.position;
+      for (let i = 0; i < P.count; i++) if (P.getX(i) > -0.001) [P.getX(i), P.getY(i), P.getZ(i), 1].forEach((x, k) => (v[k] += x));
+    }
+    return v[3] ? v.slice(0, 3).map((x) => x / v[3]) : null;
+  };
+  const lamps = { head: spot('lamp'), tail: spot('brake') || spot('tail') };
   const build = (b, l) => {
     const lowAll = mergeGeometries([l, ...lw]);
     lowAll.computeBoundingSphere();
-    return { body: withShadow(b, lowAll), glass, low: lowAll, wheel };
+    return { body: withShadow(b, lowAll), glass, low: lowAll, wheel, lamps };
   };
   MODELS[type] = build(body, low);
   for (const [t, n] of [
@@ -551,7 +562,7 @@ function mix(r, k) {
 // halos round lamps at night and the patch of light each car throws on the road, all in two draws
 class Glow {
   constructor(G) {
-    const mk = (geo, n, vs, fs, order) => {
+    const mk = (geo, n, vs, fs, order, blending = THREE.AdditiveBlending) => {
       const g = new THREE.InstancedBufferGeometry();
       g.index = geo.index;
       g.setAttribute('position', geo.attributes.position);
@@ -562,7 +573,7 @@ class Glow {
       });
       const m = new THREE.Mesh(
         g,
-        new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 iP,iC,iD; varying vec2 u; varying vec3 c; ' + vs, fragmentShader: 'varying vec2 u; varying vec3 c; ' + fs }),
+        new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending, vertexShader: 'attribute vec4 iP,iC,iD; varying vec2 u; varying vec3 c; ' + vs, fragmentShader: 'varying vec2 u; varying vec3 c; ' + fs }),
       );
       m.frustumCulled = false;
       m.renderOrder = order;
@@ -584,6 +595,15 @@ class Glow {
       'void main(){ float y=u.y*.5+.5,w=.30+.62*y; float a=smoothstep(w,w*.25,abs(abs(u.x)-.20*(1.-y)-.06))*smoothstep(0.,.10,y)*pow(1.-y,1.6)*smoothstep(1.,.86,abs(u.x)); gl_FragColor=vec4(c*a,1.); }',
       1,
     );
+    // what little light gets under a car, darkest between the wheels
+    this.shade = mk(
+      new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+      60,
+      'void main(){ u=vec2(position.x,-position.z); c=iC.rgb; vec3 p=iP.xyz+vec3(iD.z,0.,-iD.x)*position.x*iD.w+vec3(iD.x,0.,iD.z)*(-position.z)*iP.w; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }',
+      'void main(){ vec2 q=max(abs(u)*vec2(1.,c.y)-vec2(1.,c.y)+c.x,0.); float r=length(q)/c.x; gl_FragColor=vec4(0.,0.,0.,.80*pow(1.-smoothstep(0.,1.,r),1.4)); }',
+      1,
+      THREE.NormalBlending,
+    );
   }
   put(k, x, y, z, w, r, g, b, dx, dy, dz, dw = 0) {
     if (k.n >= k.max) return;
@@ -592,13 +612,22 @@ class Glow {
     k.A[2].setXYZW(k.n++, dx, dy, dz, dw);
   }
   frame(list) {
-    const { halo: H, pool: P } = this,
+    const { halo: H, pool: P, shade: S } = this,
       N = U.night.value;
-    H.n = P.n = 0;
+    H.n = P.n = S.n = 0;
     for (const v of list) {
-      if (!v.driver || v.health <= 0) continue;
       const c = this.G.focus,
         D = Math.hypot(v.pos.x - c.x, v.pos.z - c.z);
+      GF.set(0, 1, 0).applyQuaternion(v.group.quaternion);
+      if (D < 90 && GF.y > 0.95 && Math.abs(v.pos.y - v.spec.w.rad) < 0.25) {
+        const h = v.spec.half,
+          w = v.spec.bike ? 0.34 : h[0] + 0.24,
+          l = h[2] + 0.26,
+          y = v.pos.y - v.spec.w.rad + 0.032;
+        GF.set(0, 0, 1).applyQuaternion(v.group.quaternion);
+        this.put(S, v.pos.x, y, v.pos.z, l, 0.62, l / w, 0, GF.x, 0, GF.z, w);
+      }
+      if (!v.driver || v.health <= 0) continue;
       if (D > 190) continue;
       const s = v.spec,
         g = v.group,
@@ -607,16 +636,23 @@ class Glow {
         on = N > 0.25,
         f = GF.set(0, 0, 1).applyQuaternion(g.quaternion),
         y = (s.bike ? 0.93 : s.h * 0.31 + 0.17) - s.w.rad,
+        { head, tail } = MODELS[v.type].lamps,
         lamp = (x, h, z, w, r, gg, b, k) => {
           GP.set(x, h, z).applyQuaternion(g.quaternion).add(g.position);
           this.put(H, GP.x, GP.y, GP.z, w, r, gg, b, f.x * k, f.y * k, f.z * k);
         };
       for (const q of s.bike ? [0] : [1, -1]) {
-        if (on) lamp(q * W, y, L, 0.55, 1.5 * N, 1.4 * N, 1.2 * N, 1);
+        if (on) head && !s.bike ? lamp(q * head[0], head[1] - s.w.rad, head[2] + 0.05, 0.42, 1.2 * N, 1.12 * N, 0.96 * N, 1) : lamp(q * W, y, L, 0.42, 1.2 * N, 1.12 * N, 0.96 * N, 1);
         const br = v.lit.z > 0 ? 0.8 : 0;
-        if (on || br) lamp(q * W, y + (s.bike ? -0.13 : s.h * 0.1), -L, 0.4, (0.35 + br) * (0.25 + 0.75 * N), 0.008, 0.004, -1);
+        if (on || br) {
+          const r = (0.35 + br) * (0.25 + 0.75 * N);
+          tail && !s.bike ? lamp(q * tail[0], tail[1] - s.w.rad, tail[2] - 0.04, 0.4, r, 0.008, 0.004, -1) : lamp(q * W, y - 0.13, -L, 0.4, r, 0.008, 0.004, -1);
+        }
         const t = q > 0 ? v.lit.x : q < 0 ? v.lit.y : 0;
-        if (t && N > 0.1) for (const k of [1, -1]) lamp(q * (W + 0.1), y, L * k, 0.35, 0.8 * N, 0.26 * N, 0.01, k);
+        if (t && N > 0.1) for (const k of [1, -1]) {
+          const m = k > 0 ? head : tail;
+          m && !s.bike ? lamp(q * (m[0] + 0.06), m[1] - s.w.rad, m[2], 0.35, 0.8 * N, 0.26 * N, 0.01, k) : lamp(q * (W + 0.1), y, L * k, 0.35, 0.8 * N, 0.26 * N, 0.01, k);
+        }
       }
       if (v.siren) {
         const r = v.light.z > 1;
@@ -626,7 +662,7 @@ class Glow {
       }
       if (on && v.driver !== 'player' && D < 85) this.put(P, v.pos.x + f.x * (L + 5.6), v.pos.y - s.w.rad + 0.045, v.pos.z + f.z * (L + 5.6), 5.6, 0.3 * N, 0.27 * N, 0.21 * N, f.x, 0, f.z, s.bike ? 1.5 : 2.6);
     }
-    for (const k of [H, P]) {
+    for (const k of [H, P, S]) {
       k.g.instanceCount = k.n;
       k.m.visible = k.n > 0;
       if (k.n) for (const a of k.A) a.needsUpdate = true;

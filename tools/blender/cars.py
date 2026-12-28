@@ -75,6 +75,9 @@ def rounded(p, r, n=3):
         s, e = b+u/lu*q, b+w/lw*q
         for k in range(n+1): t = k/n; o.append(tuple((1-t)**2*s+2*t*(1-t)*b+t*t*e))
     return o
+def chaikin(p, n=3):
+    for _ in range(n): p = [p[0]]+[tuple(a_*k+b_*(1-k) for a_, b_ in zip(a, b)) for a, b in zip(p, p[1:]) for k in (.75, .25)]+[p[-1]]
+    return p
 def area(p): return sum(a[0]*b[1]-b[0]*a[1] for a, b in zip(p, p[1:]+p[:1]))/2
 def inset(p, d):
     """Move a polygon's edges inwards. d is a number or f(midpoint, normal)."""
@@ -150,7 +153,7 @@ class Surf:
                         if np.cross(y-x, w-x)@nn < 0: tt = [q[::-1] for q in tt]
                         TT += tt
                     B.add(wall, P, N, TT, mirror)
-    def strip(s, pts, w, role, off=.0012, step=.045, mirror=True, taper=False):
+    def strip(s, pts, w, role, off=.0035, step=.045, mirror=True, taper=False):
         """A ribbon that follows the surface: panel gaps, trims, light guides, wiper blades."""
         P = np.array(dens(pts, step*(2 if LOW else 1), False)); d = np.gradient(P, axis=0); d /= np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]; k = np.stack([-d[:, 1], d[:, 0]], 1)*w/2
         if taper: k = k*np.minimum(1, np.minimum(np.arange(len(P)), np.arange(len(P))[::-1])*.5+.15)[:, None]
@@ -252,7 +255,7 @@ class Car:
         s.K = Surf(K, (s.kL(0, z0+.1)[0], z0+.1, 0)); s.kt = lambda q: float(zr(np.interp(q, d, Q))-rc+rc*am)
         hw, lf, lr = prof(z1-rc*(1-math.sin(am))); I = rc*(1-math.cos(am)); hT, mT, lT = hw-I, (lf+lr)/2, (lf-lr)/2-I; cr = g.get('crown', .055); hz = -rc*(1-math.sin(am))
         def R(x, L):
-            Q_ = np.clip((np.asarray(L, float)-mT)/lT, -1.02, 1.02); r = np.minimum(1.05, np.abs(np.asarray(x, float)/hT)**m+np.abs(Q_)**np.where(Q_ > 0, n1, n2)); return x, L, zr(Q_)+hz+cr*(1-r**.9)
+            Q_ = np.clip((np.asarray(L, float)-mT)/lT, -1.02, 1.02); a_, b_ = np.abs(np.asarray(x, float)/hT)**m, np.abs(Q_)**np.where(Q_ > 0, n1, n2); r = np.minimum(1.05, a_+b_); return x, L, zr(Q_)+hz+cr*(1-r**(2.2*(a_/m+b_/np.where(Q_ > 0, n1, n2))/np.maximum(a_+b_, 1e-9)))
         s.Rf = Surf(R, (.1, mT, 2)); s.top = (hT, mT, lT)
         q = np.linspace(0, s.Sc, 160 if not LOW else 44); z = np.full(len(q), z0)
         for _ in range(25): x, L, _z = K(q, z); z = z*.4+.6*np.clip(s.Tz(x, L), z0-.3, z1-.2)
@@ -272,9 +275,15 @@ class Car:
             o += [(s.sL(a+R*math.cos(t)), r+R*math.sin(t)*c.get('arch', 1)) for t in np.linspace(0, pi, k)]; q0 = q2+.002
         o += [(q, bot(q)) for q in np.linspace(q0, s.S, 7 if LOW else 14)]
         top = [(q, float(s.ytop(q))) for q in np.r_[np.linspace(0, 1.3, 9 if LOW else 26), np.linspace(1.3, s.S-1.0, 12 if LOW else 36)[1:-1], np.linspace(s.S-1.0, s.S, 6 if LOW else 18)]]; o += top[::-1]
-        fs = c.get('rowsL', (.12, .45, .80, .92)) if LOW else c.get('rows', (.04, .10, .17, .27, .38, .5, .62, .71, .77, .805, .83, .855, .90, .95)); grid = []
+        fs = c.get('rowsL', (.12, .45, .80, .92)) if LOW else c.get('rows', (.04, .10, .17, .27, .38, .5, .62, .71, .77, .805, .83, .855, .90, .95))
+        if not LOW:
+            fs = sorted(fs); kn = sorted({round(k+d, 4) for t_ in ('front', 'rear', 'side') for (k, u), (k1, u1) in zip(c[t_], c[t_][1:]) if abs(u1-u) > .012 for k, d in ((k, 0), (k1, 0)) if .02 < k < .97})
+            for k in kn:
+                if min(abs(k-f_) for f_ in fs) > .012: fs.append(k)
+        grid = []
         for q in np.r_[np.linspace(0, 1.5, 9 if LOW else 24), np.linspace(1.5, s.S-1.2, 14 if LOW else 34)[1:-1], np.linspace(s.S-1.2, s.S, 7 if LOW else 18)]:
             e, yt = s.E(q), float(s.ytop(q)); rd = (yt-e)/(pi/2-1); grid += [(q, z0+f*(e-z0)) for f in fs if z0+f*(e-z0) < e-rd-.004]+[(q, e-rd+(yt-e+rd)*t) for t in ((.0, .55) if LOW else (0, .25, .5, .75))]
+        if not LOW: grid += [(s.sL(a+(R+d)*math.cos(t)), r+(R+d)*math.sin(t)*c.get('arch', 1)) for a in c['wb'] for d in (.022, .05, .085, .13) for t in np.linspace(0, pi, 22) if r+(R+d)*math.sin(t) < s.E(s.sL(a+(R+d)*math.cos(t)))-.10]
         s.reg = []; s.lamps(); s.F.trim(o, 'paint', s.reg, grid)
         # wheel arch: flange, then a dark well
         for a in c['wb']:
@@ -285,6 +294,9 @@ class Car:
             m = len(p); lo = [(0, 1), (1, 2), (2, 3), (3, 4)]
             for i, j in lo: B.geo('paint' if i < 1 else 'well', V, [(b*5+i, b*5+j, (b+1)*5+j, (b+1)*5+i) for b in range(m-1)], 50, True, to=(xi, -a, r))
             if not LOW: B.geo('well', [(xi, -a+math.cos(x)*(R+.03), r+math.sin(x)*(R+.03)) for x in np.linspace(-.25, pi+.25, 16)], [tuple(range(16))], 30, True)
+        # floor pan, narrower between the wheel wells
+        k = np.linspace(-H+.10, H-.10, 14 if LOW else 40); wx = [min(float(np.interp(-l, -s.pl, s.px))-.07, c['w']-.36 if any(abs(l-a) < R+.05 for a in c['wb']) else 9) for l in k]
+        B.geo('well', [P3(sg*max(x_, .05), l, z0+.045) for x_, l in zip(wx, k) for sg in (-1, 1)], [(2*i, 2*i+1, 2*i+3, 2*i+2) for i in range(len(k)-1)], 30, to=(0, 0, -9))
         # top: bonnet, scuttle and boot around the cabin
         x, L, _ = F.f(np.array([q for q, _ in top]), np.array([y for _, y in top])); oT = [(max(0, a), b) for a, b in zip(x, L)]; oT[0], oT[-1] = (0, oT[0][1]), (0, oT[-1][1]); hole = [(max(0, a), b) for a, b in s.base]; hole[0], hole[-1] = (0, hole[0][1]), (0, hole[-1][1])
         # one outline: round the edge, back along the middle, round the cabin
@@ -295,7 +307,7 @@ class Car:
         reg += [([(0, -H+.09), (s.c['w']-.16, -H+.09), (s.c['w']-.15, Lr0-.06), (0, Lr0-.06)], 'cloth', .004, 'black', 0) for Lr0 in [s.base[-1][1]] if c.get('bed')]; s.T.trim(ring, 'paint', reg, g, step=.05); s.seams(); s.greenhouse()
     def seams(s):
         """Shut lines on the body and bonnet."""
-        c = s.c; F = s.F; d = c['doors']; z0 = s.z0; H = c['H']; w = .0065 if not LOW else .012; yb = z0+c.get('sill', .10); f = lambda L, z: (s.sL(L), z); et = lambda L: float(s.ytop(s.sL(L)))
+        c = s.c; F = s.F; d = c['doors']; z0 = s.z0; H = c['H']; w = .0085 if not LOW else .016; yb = z0+c.get('sill', .10); f = lambda L, z: (s.sL(L), z); et = lambda L: float(s.ytop(s.sL(L)))
         a, b, e = d['a'], d['b'], d.get('c'); G = 'gap'
         F.strip([f(a, et(a)), f(a-.015, .72), f(a-.02, yb+.09), f(a-.05, yb+.02), f(a-.11, yb), f(b, yb)], w, G); F.strip([f(b, et(b)), f(b, yb)], w, G)
         if e is not None:
@@ -306,13 +318,13 @@ class Car:
             for k in c['wb']: F.strip([(s.sL(k+(s.R+.022)*math.cos(t)), c['r']+(s.R+.022)*math.sin(t)) for t in np.linspace(-.15, pi+.15, 18)], .045, 'black', .005)
         if LOW: return
         for hL in d['handles']:
-            q = s.sL(hL); y = s.E(q)-c.get('hz', .135); F.strip([(q-.075, y), (q+.075, y)], .055, 'gap', .001, .03); p, n = F.one(q, y, .020); t = F.one(q+.02, y)[0]-F.one(q-.02, y)[0]
+            q = s.sL(hL); y = s.E(q)-c.get('hz', .135); F.strip([(q-.075, y), (q+.075, y)], .055, 'gap', .003, .03); p, n = F.one(q, y, .020); t = F.one(q+.02, y)[0]-F.one(q-.02, y)[0]
             blob((p[0], -p[1], p[2]), (.010, .105, .014), c.get('handle', 'paint'), .5, .6, 10, 6, (0, 0, math.atan2(-t[0], t[1])), True)
         if c.get('cap', 1): q = s.sL(-H+.85); y = s.E(q)-.17; F.strip([(q+.07*math.cos(t), y+.07*math.sin(t)) for t in np.linspace(0, 2*pi, 17)], .005, G, mirror=False)
         if c.get('rub'): F.strip([f(c['wb'][0]-s.R-.05, z0+c['rub']), f(c['wb'][1]+s.R+.05, z0+c['rub'])], .035, 'black', .006)
         # bonnet shut lines just inside the wing tops, then the boot
         Lc = s.base[0][1]; T = s.T; x = lambda L, k: float(s.xe(L))-k; hl = c.get('hood', (H-.13, .055))
-        T.strip([(x(Lc-.25, hl[1]), Lc-.25), (x(Lc+.2, hl[1]), Lc+.2), (x(H-.65, hl[1]), H-.65), (x(H-.45, hl[1]+.01), H-.45), (x(H-.3, .10), H-.32)]+[(q*x(H-.3, .10), hl[0]-(hl[0]-(H-.32))*q**3.2) for q in (.9, .75, .5, .25, 0)], w, G)
+        T.strip(chaikin([(x(Lc-.25, hl[1]), Lc-.25), (x(Lc+.2, hl[1]), Lc+.2), (x(H-.65, hl[1]), H-.65), (x(H-.45, hl[1]+.01), H-.45), (x(H-.3, .10), H-.32)]+[(q*x(H-.3, .10), hl[0]-(hl[0]-(H-.32))*q**3.2) for q in (.9, .75, .5, .25, 0)]), w, G)
         if c.get('boot'):
             Lr = s.base[-1][1]; k = c['boot']; T.strip([(x(Lr+.05, k), Lr+.10), (x(Lr-.1, k), Lr-.1), (x(-H+.16, k+.02), -H+.17)], w, G)
     # ---- lamps, grille, plates: per type tables in the chart of the shell ----
@@ -338,9 +350,9 @@ class Car:
         for role, wd, off, P in c.get('bars', []): F.strip([(q, z) if z > 0 else T(q, -z) for q, z in P] if P[0][0] >= 0 else [((S+q), z if z > 0 else s.E(S+q)+z) for q, z in P], wd, role, off)
         pf, pr = c['plates']
         for q, z, sg in ((0, pf, 1), (S, pr, -1)):
-            p, n = F.one(q, z); L = -p[1]+sg*.012; W, h_ = (.26, .056); y = [-L+sg*0]*4; 
+            p, n = F.one(q, z); L = -p[1]+sg*(.012+(c.get('platef', 0) if sg > 0 else 0)); W, h_ = (.26, .056); y = [-L+sg*0]*4; 
             if hd: box((0, L, z), (W+.008, .012, h_+.008), 'black', None, .003)
-            V = np.array([(-W, -L-sg*.0135, z-h_), (W, -L-sg*.0135, z-h_), (W, -L-sg*.0135, z+h_), (-W, -L-sg*.0135, z+h_)]); B.add('plate', V, [(0, -sg, 0)]*4, [(0, 1, 2), (0, 2, 3)] if sg > 0 else [(0, 2, 1), (0, 3, 2)])
+            V = np.array([(-W, -L-sg*.0155, z-h_), (W, -L-sg*.0155, z-h_), (W, -L-sg*.0155, z+h_), (-W, -L-sg*.0155, z+h_)]); B.add('plate', V, [(0, -sg, 0)]*4, [(0, 1, 2), (0, 2, 3)] if sg > 0 else [(0, 2, 1), (0, 3, 2)])
         if hd:
             for x in c.get('exhaust', []): tube([(x, -H+.2, s.z0+.05), (x, -H+.035, s.z0+.05)], .032, 'chrome', 12, True, False); tube([(x, -H+.10, s.z0+.05), (x, -H+.036, s.z0+.05)], .028, 'black', 10, True)
     # ---- windows, pillars, roof ----
@@ -376,7 +388,7 @@ class Car:
         if LOW: return
         if g.get('chrome'): K.strip([p for p in low], .012, 'chrome', .003)
         if g.get('gutter'): K.strip([(a, s.kt(a)-.055) for a in np.linspace(A(zt), s.kL(e1-.2, t0)[0], 12)], .012, 'gap', .001)
-        for l0, l1, y0, y1 in g.get('shut', []): K.strip([s.kL(l0, y0), s.kL(l1, y1)], .0065, 'gap')
+        for l0, l1, y0, y1 in g.get('shut', []): K.strip([s.kL(l0, y0), s.kL(l1, y1)], .0085, 'gap')
         # wipers rest at the bottom of the screen
         for x0, x1, z, lift in ((.62, .02, .05, .075), (-.02, -.60, .05, .075)):
             pts = [s.kX(abs(x), s.kb(s.kX(abs(x), z0)[0])+z+lift*k) for x, k in ((x0, 1), ((x0+x1)/2, .55), (x1, .1))]; pts = [(a if x > 0 else -a, y) for (a, y), x in zip(pts, (x0, (x0+x1)/2+1e-6, x1))]; K.strip(pts, .013, 'black', .014, mirror=False); K.strip(pts, .005, 'gap', .019, mirror=False)
@@ -386,7 +398,7 @@ class Car:
         # door mirrors
         a = A(z0+.03)+.13; p, n = K.one(a, s.kb(a)+.05); x, L, z = p[0], -p[1], p[2]; m = c.get('mir', (1, .10)); k = m[0]
         blob((x+.155*k, L+.02, z+m[1]-.03), (.105*k, .062, .070*k), c.get('mirrole', 'paint'), .55, .6, 16, 9, (0, 0, -.12), True); tube([(x-.02, L, z-.01), (x+.09, L+.01, z+m[1]-.075)], .017, 'black', 7, True); box((x+.155*k, L-.044, z+m[1]-.03), (.082*k, .003, .050*k), 'mirror', (0, 0, -.12), .001, True)
-        if c.get('mir2', 1): blob((x+.185*k, L+.062, z+m[1]-.035), (.055*k, .014, .006), 'amber', .6, .8, 8, 4, (0, 0, -.35), True)
+        if c.get('mir2', 1): blob((x+.185*k, L+.074, z+m[1]-.035), (.055*k, .014, .007), 'amber', .6, .8, 8, 4, (0, 0, -.35), True)
         s.inside()
     def inside(s):
         """Cabin tub, seats, dashboard, wheel on the right, and a driver who only shows while an AI is driving."""
@@ -397,7 +409,9 @@ class Car:
         w = (-.37, dL-.40, dz-.015); a = (.42, 0, 0); torus(w, .180, .0145, 'interior', a, 24, 6); blob(w, (.065, .025, .055), 'interior', .7, .8, 10, 6, a); [box((w[0]+k*.10, w[1], w[2]), (.07, .008, .014), 'interior', a, .004) for k in (-1, 1)]
         def seat(x, L, hw_, m):
             blob((x, L+.02, zs), (hw_, .26, .085), 'seat', .35, .55, 14, 7, (-.08, 0, 0), m); blob((x, L-.27, zs+.32), (hw_*.96, .075, .33), 'seat', .4, .5, 14, 9, (-.22 if L > -.6 else -.3, 0, 0), m)
-            if g['z'][1]-zs > .55: blob((x*1.0, L-.375, zs+.715), (.125, .05, .085), 'seat', .5, .6, 12, 7, (-.12, 0, 0), m); [tube([(x+k, L-.36, zs+.55), (x+k, L-.37, zs+.68)], .007, 'chrome', 5, m) for k in (-.05, .05)]
+            hz = zs+.715
+            while hz > zs+.55 and s.prof(hz+.10)[2] > L-.49: hz -= .02
+            if g['z'][1]-zs > .55 and hz > zs+.63: blob((x*1.0, L-.375, hz), (.125, .05, .085), 'seat', .5, .6, 12, 7, (-.12, 0, 0), m); [tube([(x+k, L-.36, zs+.55), (x+k, L-.37, zs+.68)], .007, 'chrome', 5, m) for k in (-.05, .05)]
         seat(.37, f, .245, True)
         if r is not None: seat(.33, r, .33, True)
         if I.get('shelf'): B.geo('interior', [P3(x, L, z+.012) for x, L, z in ((0, I['shelf'], dz), (hw-.06, I['shelf'], dz), (hw-.10, s.base[-1][1]+.12, dz+.03), (0, s.base[-1][1]+.02, dz+.03))], [(0, 1, 2, 3)], 30, True, to=(0, 0, 3))
@@ -478,7 +492,9 @@ def obj(name, o, occl, dist):
     free = set(int(i) for k in range(len(t)) if o.r[k] in ('glass', 'cover', 'plate') for i in t[k]); ao = np.ones(len(v)); assert np.isfinite(v).all() and np.isfinite(n).all(), name
     for i in range(len(v)):
         if i in free: continue
-        q = Vector(n[i]); M = q.to_track_quat('Z', 'Y').to_matrix(); p = Vector(v[i])+q*.006; ao[i] = 1-sum((1-(h[3]/dist)*.6) for h in (tr.ray_cast(p, M@Vector(d), dist) for d in dirs) if h[0] is not None)/N
+        q = Vector(n[i]); M = q.to_track_quat('Z', 'Y').to_matrix(); p = Vector(v[i])+q*.014; ao[i] = 1-sum((1-(h[3]/dist)*.6) for h in (tr.ray_cast(p, M@Vector(d), dist) for d in dirs) if h[0] is not None)/N
+    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); w = np.maximum(np.bincount(e[:, 0], minlength=len(v)), 1)
+    for _ in range(3): ao = ao*.4+.6*np.where(w > 1, np.bincount(e[:, 0], ao[e[:, 1]], len(v))/w, ao)
     ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT'); ca.data.foreach_set('color', np.stack([ao, ao, ao, np.ones(len(ao))], 1).ravel().astype('f')); me.color_attributes.active_color = ca
     ob = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(ob); print('@@', name, len(t), 'tris', len(v), 'verts', flush=True); return ob
 def make(kind):
