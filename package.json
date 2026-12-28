@@ -27,13 +27,13 @@
     "sharp": "^0.35.6",
     "wrangler": "^4.177.0"
   },
-  "description": "An open-world city game that runs in your browser, with a story, police chases, shops and online multiplayer.",
+  "description": "An open-world game set in Ipoh that runs in your browser, with a story, police chases and shops.",
   "license": "MIT",
   "engines": {
     "node": ">=22"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/varunkar2003/bay-city.git"
+    "url": "git+https://github.com/ashrafhamil/kota-kapur.git"
   }
 }
