@@ -317,8 +317,14 @@ export class Human {
     this.group.position.copy(v.group.position).add(o);
     this.pos.copy(v.pos);
     this.sit();
+    if (s.sit) {
+      // hips on the cushion, whatever the size of the car or the person
+      const p = this.hipsAt();
+      this.group.position.copy(v.group.position).add(new V3(-Math.sign(seat[0]) * 0.37 - p.x, s.sit[1] + 0.02 - s.w.rad - p.y, s.sit[0] - 0.14 - p.z).applyQuaternion(v.group.quaternion));
+    }
     if (!this.rig.live) return;
     this.group.updateMatrixWorld(true);
+    if (s.sit) this.point('Spine', 'Spine1', new V3(0, 1, -0.22).applyQuaternion(v.group.quaternion), 0.8);
     const q = v.group.quaternion,
       st = v.phys.steer,
       f = new V3(0, 0.35, 1).applyQuaternion(q);
@@ -331,6 +337,15 @@ export class Human {
       this.rig.palm(L, f, new V3(-x * 3, 0.9, -0.2).applyQuaternion(q));
       this.rig.curl(L, 0.75, 0.5);
     }
+  }
+  // where the seated hips are, measured once from the body's own origin
+  hipsAt() {
+    if (!this.hipsP) {
+      this.model.position.y = 0;
+      this.group.updateMatrixWorld(true);
+      this.hipsP = this.group.worldToLocal(this.bone('Pelvis').getWorldPosition(new V3()));
+    }
+    return this.hipsP;
   }
   ride(v) {
     const q = v.group.quaternion;
@@ -347,7 +362,7 @@ export class Human {
     if (!this.rig.live) return;
     this.group.updateMatrixWorld(true);
     const D = (x, y, z) => new V3(x, y, z).applyQuaternion(q);
-    this.point('Spine', 'Spine1', D(0, 0.9, 0.42), 1);
+    this.point('Spine', 'Spine1', D(0, 0.95, 0.2), 1);
     this.rig.twist('Neck', 'x', -0.25);
     this.rig.twist('Head', 'x', -0.3);
     for (const [L, s] of [
@@ -356,8 +371,7 @@ export class Human {
     ]) {
       this.point(L + 'Thigh', L + 'Calf', D(s * 0.32, -0.42, 0.86));
       this.point(L + 'Calf', L + 'Foot', D(-s * 0.08, -0.86, -0.52));
-      this.point(L + 'UpperArm', L + 'Forearm', D(s * 0.3, -0.52, 0.72));
-      this.point(L + 'Forearm', L + 'Hand', D(s * 0.06, -0.12, 0.98));
+      this.reach(L, D(s * 0.33, 1.03 - v.spec.w.rad, 0.2).add(v.group.position), 1, 0.35);
       this.rig.palm(L, D(0, -0.25, 1), D(-s, 0.1, 0));
       this.rig.curl(L, 0.9, 0.7);
     }

@@ -4,6 +4,7 @@ const W = (hw, f, r, rad, rr = rad) => ({ hw, f, r, rad, rr });
 export const SPECS = {
   sedan: {
     name: 'Meridian',
+    sit: [-0.12, 0.46], // hips: how far forward, cushion height above the road
     half: [0.9, 0.46, 2.3],
     h: 1.44,
     w: W(0.76, 1.42, -1.42, 0.325),
@@ -15,6 +16,7 @@ export const SPECS = {
   },
   hatch: {
     name: 'Pip',
+    sit: [-0.08, 0.5], // hips: how far forward, cushion height above the road
     half: [0.86, 0.48, 1.97],
     h: 1.47,
     w: W(0.745, 1.3, -1.27, 0.305),
@@ -26,6 +28,7 @@ export const SPECS = {
   },
   suv: {
     name: 'Ridgeback',
+    sit: [-0.1, 0.62], // hips: how far forward, cushion height above the road
     half: [0.93, 0.56, 2.28],
     h: 1.72,
     w: W(0.805, 1.4, -1.4, 0.365),
@@ -37,6 +40,7 @@ export const SPECS = {
   },
   van: {
     name: 'Hauler',
+    sit: [0.62, 0.72], // hips: how far forward, cushion height above the road
     half: [0.95, 0.7, 2.52],
     h: 2.02,
     w: W(0.828, 1.7, -1.55, 0.335),
@@ -48,6 +52,7 @@ export const SPECS = {
   },
   coupe: {
     name: 'Vesper',
+    sit: [-0.24, 0.38], // hips: how far forward, cushion height above the road
     half: [0.91, 0.42, 2.22],
     h: 1.33,
     w: W(0.782, 1.42, -1.36, 0.34),
@@ -59,6 +64,7 @@ export const SPECS = {
   },
   boxy: {
     name: 'Mutiara 1.3',
+    sit: [-0.14, 0.44], // hips: how far forward, cushion height above the road
     half: [0.79, 0.45, 2.06],
     h: 1.37,
     w: W(0.693, 1.2, -1.2, 0.28),
@@ -70,6 +76,7 @@ export const SPECS = {
   },
   pickup: {
     name: 'Kancah',
+    sit: [0.1, 0.64], // hips: how far forward, cushion height above the road
     half: [0.91, 0.55, 2.5],
     h: 1.72,
     w: W(0.782, 1.56, -1.5, 0.365),
