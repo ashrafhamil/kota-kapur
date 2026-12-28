@@ -58,6 +58,8 @@ export class Robbery {
         G.audio.alarm();
         G.crime(1);
       }
+      // at the door, let the way out be the thing on offer
+      if (Math.hypot(r.door.x - G.player.pos.x, r.door.z - G.player.pos.z) < 1.1) return '';
       return this.rang ? 'Dia dah tekan loceng! Acu balik atau lari' : 'Terus acu senjata';
     }
     if (dry) return 'Laci dah kosong';
