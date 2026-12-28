@@ -8,6 +8,7 @@ import { patch, tex } from './materials.js';
 import MARKS from './marks.json';
 const SIGNS = ['STESEN KERETAPI IPOH', 'DEWAN BANDARAN IPOH', 'BANK LEMBAH TIMAH', 'BANK PELANGI TIMUR', 'KELAB PADANG IPOH'];
 const GHOST = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); // draws nothing, still throws a shadow
+const DEPTH = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
 const FAR = { square: 330, letters: 260, club: 700 }; // small things stop being drawn
 
 // One material for all of them. Corner data: colour (square root), shade, surface type, glow, and 0..1 across doors and windows.
@@ -18,28 +19,28 @@ function markMaterial(t, scale, off) {
     pars: `uniform sampler2D tPl,tPn,tLf; varying vec4 vMk; varying vec3 vL,vLN; float ty,roughnessFactorM,metalM; vec2 wU; vec3 gN;
       bool is(float t){ return abs(ty-t)<.5; }`,
     map: `ty=floor(vMk.x+.5); float ao=vColor.a; vec3 ln=normalize(vLN),al=abs(ln); wU=al.y>.62?vL.xz:al.x>al.z?vL.zy:vL.xy; gN=vec3(0.,0.,1.);
-      float px=length(fwidth(wU)),nr=smoothstep(.09,.02,px); vec3 c=vec3(1.); roughnessFactorM=.86; metalM=0.;
-      if(is(1.)){ c=vec3(.33,.39,.42)/max(vec3(.02),vColor.rgb*vColor.rgb); roughnessFactorM=.07; metalM=1.; }
+      float px=length(fwidth(wU)),nr=smoothstep(.09,.02,px); vec3 c=vec3(1.),pl=texture2D(tPl,wU*.31).rgb; roughnessFactorM=.86; metalM=0.;
+      if(is(1.)){ c=vec3(.25,.28,.30)/max(vec3(.02),vColor.rgb*vColor.rgb); roughnessFactorM=.07; metalM=1.; }
       else if(is(2.)){ float v=vMk.w/255.*30.,u=vMk.z/255.,f=fract(v),st=step(.09,abs(u-.5))*step(abs(u-.5),.43)*step(.03,abs(vMk.w/255.-.5))*step(vMk.w,240.)*step(12.,vMk.w); float k=smoothstep(.12,.03,fwidth(v)*.25); c*=mix(1.,mix(.72,.30+1.0*f,k),st); gN=normalize(vec3(0.,(f-.5)*1.1*st*k,1.)); c*=.75+.5*vns(wU*vec2(3.,.8)); roughnessFactorM=.62; }
       else if(is(3.)){ vec2 q=vec2(al.x>al.z?vL.z:vL.x,vL.y); if(al.y>.995) q=vL.xz; q/=vec2(.24,.15); q.x+=.5*mod(floor(q.y),2.); vec2 f=fract(q); float k=smoothstep(.5,.12,fwidth(q.x)+fwidth(q.y)); c*=mix(1.,(.55+.6*f.y)*(.72+.42*sin(f.x*3.1416)),k); c*=.68+.62*h21(floor(q))*mix(.45,1.,k); float ms=smoothstep(.5,.8,vns(vL.xz*.5)*.7+vns(vL.xz*2.7)*.4); c=mix(c,vec3(.45,.55,.42),ms*.45); gN=normalize(vec3(cos(f.x*3.1416)*.5*k,-.25*k,1.)); }
       else if(is(4.)){ roughnessFactorM=.3; metalM=.92; c*=1.05; }
-      else if(is(5.)){ vec2 q=wU/vec2(.6,.6); vec2 f=abs(fract(q)-.5); float j=smoothstep(.5,.485,max(f.x,f.y)); c*=(.87+.18*h21(floor(q)))*mix(1.,mix(.6,1.,j),nr); c*=.55+.8*texture2D(tPl,wU*.4).g; roughnessFactorM=.72; }
+      else if(is(5.)){ vec2 q=wU/vec2(.6,.6); vec2 f=abs(fract(q)-.5); float j=smoothstep(.5,.485,max(f.x,f.y)); c*=(.87+.18*h21(floor(q)))*mix(1.,mix(.6,1.,j),nr); c*=.55+.8*pl.g; roughnessFactorM=.72; }
       else if(is(6.)){ c*=.72+.45*vns(vL.xy*5.+vL.z*4.); c*=mix(vec3(.55,.48,.45),vec3(1.),smoothstep(.05,.6,ao)); roughnessFactorM=.7; }
-      else if(is(8.)){ float a=dot(texture2D(tLf,wU*.9).rgb,vec3(3.,5.,1.)),b=dot(texture2D(tLf,wU*.23+.4).rgb,vec3(1.5,2.5,.5)); c*=(.10+.62*a)*(.6+.7*b); gN=normalize(vec3((a-.45)*1.1*nr,(b-.4)*1.1*nr,1.)); roughnessFactorM=.8; }
+      else if(is(8.)){ float a=dot(textureLod(tLf,wU*.9,log2(max(1.,px*640.))).rgb,vec3(3.,5.,1.)),b=dot(textureLod(tLf,wU*.23+.4,log2(max(1.,px*160.))).rgb,vec3(1.5,2.5,.5)); c=mix(c,vec3(1.,.8,1.),.5)*(.07+.42*a)*(.6+.7*b); gN=normalize(vec3((a-.45)*1.1*nr,(b-.4)*1.1*nr,1.)); roughnessFactorM=.8; }
       else if(is(9.)){ c=vec3(1.); roughnessFactorM=.3; }
       else if(is(11.)) roughnessFactorM=.42;
       else if(is(12.)){ vec2 q=wU/.17; c*=mix(1.,.88+.2*h21(floor(q)),nr); float s=vns(vec2(wU.x*1.6,wU.y*.35)); c*=1.-.16*smoothstep(.5,.9,s); roughnessFactorM=.36; }
       else {
         // lime plaster: the photographed surface, hairline streaks below ledges, dirt in corners and at the foot of the wall
-        vec3 pl=texture2D(tPl,wU*.31).rgb; c=mix(vec3(1.),pl*1.72,.8); float up=step(al.y,.6);
-        float s=vns(vec2(wU.x*5.5,wU.y*.42))*vns(vec2(wU.x*1.3,wU.y*.9)+11.); c*=mix(vec3(1.),vec3(.66,.61,.53),smoothstep(.28,.66,s)*.34*up); c*=.90+.16*vns(wU*.21);
-        c*=mix(vec3(.72,.67,.58),vec3(1.),smoothstep(.02,.45,ao)); c*=mix(vec3(.82,.78,.70),vec3(1.),smoothstep(0.,1.3,vL.y+.5*vns(wU*1.7))); if(al.y>.6&&ln.y>0.) c*=vec3(.78,.76,.71);
+        c=mix(vec3(1.),pl*1.72,.8); float up=step(al.y,.6);
+        float s=vns(vec2(wU.x*5.5,wU.y*.42))*vns(vec2(wU.x*1.3,wU.y*.9)+11.); c*=mix(vec3(1.),vec3(.66,.61,.53),smoothstep(.28,.66,s)*.34*up);
+        c*=mix(vec3(.72,.67,.58),vec3(1.),smoothstep(.02,.45,ao)); c*=mix(vec3(.82,.78,.70),vec3(1.),smoothstep(0.,1.3,vL.y+.6*pl.g)); if(al.y>.6&&ln.y>0.) c*=vec3(.78,.76,.71);
         if(is(7.)){ float r=wU.y/.46,row=floor(r); vec2 f=vec2(fract(wU.x/.98+.5*mod(row,2.)),fract(r)); float j=smoothstep(0.,.07,f.y)*smoothstep(1.,.93,f.y)*max(smoothstep(0.,.03,f.x)*smoothstep(1.,.97,f.x),0.); c*=mix(.93,mix(.55,1.,j),smoothstep(.2,.03,px)); gN.y+=(smoothstep(.12,.0,f.y)-smoothstep(.88,1.,f.y))*.55*nr; }
         if(is(10.)){ float f=abs(fract((al.x>al.z?vL.z:vL.x)/.34)-.5)*2.; c*=mix(.72,mix(.18,1.,smoothstep(.5,.35,f)),smoothstep(.35,.1,px)); }
       }
       diffuseColor.rgb=c*vColor.rgb*(1.-.12*uWet); diffuseColor.a=1.;`,
     rough: 'roughnessFactor=mix(roughnessFactorM,roughnessFactorM*.6,uWet*step(.4,normalize(vWN).y)); metalnessFactor=metalM;',
-    normal: `{ float w=smoothstep(45.,5.,length(vViewPosition)); vec3 tn=gN; if(ty<.5||ty>6.5&&ty<7.5) tn.xy+=(texture2D(tPn,wU*.31).xy*2.-1.)*.5*w; tn.xy*=.35+.65*w; normal=bumpN(normal,normalize(tn),-vViewPosition,wU); }`,
+    normal: `{ float w=smoothstep(45.,5.,length(vViewPosition)); vec3 tn=gN; if(w>0.&&(ty<.5||ty>6.5&&ty<7.5)) tn.xy+=(textureLod(tPn,wU*.31,log2(max(1.,length(fwidth(wU))*300.))).xy*2.-1.)*.5*w; tn.xy*=.35+.65*w; normal=bumpN(normal,normalize(tn),-vViewPosition,wU); }`,
     emis: `{ float gl=vMk.y/255.,ao=vColor.a; vec3 al=abs(normalize(vLN));
       if(is(9.)) totalEmissiveRadiance+=vec3(1.,.80,.52)*(.12+uNight*3.4);
       else if(is(1.)){ float r=vColor.r*vColor.r,on=step(.42,r); vec2 q=vMk.zw/255.; float cur=smoothstep(.30,.24,min(q.x,1.-q.x))*step(.5,fract(r*7.3)); totalEmissiveRadiance+=vec3(1.,.74,.44)*uNight*(.06+on*gl)*(.55+.6*q.y)*mix(1.,.45,cur)*(.85+.3*vns(q*5.+r*40.))+uAmb*vec3(.022,.020,.017)*(1.-q.y*.5); }
@@ -150,6 +151,10 @@ export class Landmarks {
     o.castShadow = lod === 'lo';
     o.receiveShadow = true;
     o.userData.m = m;
+    // depth first, so arcades and columns do not shade the walls hidden behind them
+    const z = (o.userData.z = new THREE.Mesh(geo, DEPTH));
+    z.renderOrder = -1;
+    o.add(z);
     o.visible = false;
     this.w.scene.add(o);
     o.updateMatrixWorld();
@@ -170,6 +175,7 @@ export class Landmarks {
       if (!e.lo) continue;
       e.lo.visible = d < e.far;
       e.lo.material = near ? GHOST : e.lo.userData.m;
+      e.lo.userData.z.visible = !near;
     }
   }
   dials(k) {
