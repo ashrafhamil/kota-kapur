@@ -422,10 +422,10 @@ class M:
                 s.poly([g(r1, a, z + .08), g(r1, b, z + .08), g(r1, b, z), g(r1, a, z)], (sin(a), cos(a), 0))
 
     def swanneck(s, x0, x1, y, z, h, out=.4, seg=10):
-        # broken curved pediment with a ball between the two halves
+        # broken round pediment with a ball between the two halves
         w = (x1 - x0) / 2; m = (x0 + x1) / 2
         for sx in (-1, 1):
-            pt = [(m + sx * w * (1 - i / seg * .72), y + h * (1 - cos(i / seg * pi / 1.35)) / 1.7) for i in range(seg + 1)]
+            pt = [(m + sx * w * (1 - i / seg * .72), y + h * .8 * sin(i / seg * .72 * pi / 2)) for i in range(seg + 1)]
             for a, b in zip(pt, pt[1:]):
                 for (o0, u0), (o1, u1) in zip([(0, 0), (out * .5, .05), (out, .2), (out, .38), (0, .44)], [(out * .5, .05), (out, .2), (out, .38), (0, .44)]):
                     s.poly([(a[0], a[1] + u0, z + o0), (b[0], b[1] + u0, z + o0), (b[0], b[1] + u1, z + o1), (a[0], a[1] + u1, z + o1)], (0, 1 if u1 > .4 else (o0 - o1), u1 - u0))
@@ -448,6 +448,12 @@ def shade(P, N, I, rays=20, D=5.0, ground=0.0):
     g = [(-900, ground, -900), (900, ground, -900), (900, ground, 900), (-900, ground, 900)]
     n = len(P)
     t = BVHTree.FromPolygons([tuple(p) for p in P] + g, [tuple(f) for f in I] + [(n, n + 1, n + 2), (n, n + 2, n + 3)], epsilon=0)
+    # measure a little way in from the corner, or a sunk panel turns black because all its corners touch the frame
+    cen, cnt = np.zeros_like(P, dtype=float), np.zeros(n)
+    mid = P[I].mean(1)
+    for j in range(3): np.add.at(cen, I[:, j], mid); np.add.at(cnt, I[:, j], 1)
+    d = cen / np.maximum(1, cnt)[:, None] - P
+    P = P + d * np.minimum(.45, .8 / np.maximum(1e-6, np.linalg.norm(d, axis=1)))[:, None]
     key = np.round(np.hstack([P * 50, N * 6])).astype(np.int64)
     _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
     inv = np.asarray(inv).reshape(-1)

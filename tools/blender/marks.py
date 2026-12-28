@@ -167,7 +167,8 @@ def station(m):
         if m.hi: m.column(sin(a) * 4.95, cy + cos(a) * 4.95, C + 2.55, 2.55, .15, 'thin', 8)
     m.dome(0, cy, C + 6.3, 4.72, 'point', 48, lobes=24, deep=.022, fin=False)
     m.chhatri(0, cy, C + 6.3 + 5.55, .62, 1.0, 6)
-    m.sign(0, 0, W - .12, F + .64, 7.4, .46)
+    m.box(-3.9, 3.9, W - .38, W + .1, F + .4, F + 1.17, bev=.03)
+    m.sign(0, 0, W - .14, F + 1.19, 7.4, .46)
     # hall doors behind the porch, and the roofs
     with m.use(glow=.9):
         m.wall(-5.9, 5.9, .03, W - .3, -4.2, [(-3.6, 1.2, .03, 2.7, 'arch'), (0, 1.35, .03, 2.7, 'arch'), (3.6, 1.2, .03, 2.7, 'arch')], .3)
@@ -598,7 +599,7 @@ def bank_b(m, o, yaw):
     p = footprint(m, 575, o, yaw)
     T = classic(m, p, 5.0, (4.0, 3.8), 3.9, gkind='flat', ukind='flat', order='piers', shutters=False, timber=DARK, corn=.6, gw=1.3, uw=1.0, shop=True, gtype=STUCCO, par=0)
     n = len(p)
-    for i in range(n): onedge(m, p, i, 3, T + .55, .1, 7, .6)
+    for i in range(n): onedge(m, p, i, 3, T + .55, .36, 7, .6)
     for i in range(n):
         a, b = np.array(p[i]), np.array(p[(i + 1) % n]); L = float(np.linalg.norm(b - a)); d = (b - a) / L; k = max(1, round(L / 3.9))
         with m.at(a[0], T, a[1], math.atan2(-d[1], d[0])):
@@ -681,22 +682,22 @@ def bridge(m, sides):
 # ---------------------------------------------------------------- station square
 def square(m, o, yaw):
     """Forecourt: paths, clipped hedges, flower beds, benches and a plain white memorial."""
-    PV = (.52, .47, .40)
+    PV = (.55, .47, .37)
     def ring(r0, r1, y, n=48):
         with m.use(STONE, PV):
             m.lathe([(r1, 0), (r1, y), (r0, y)], 0, 0, 0, n)
-    ring(0, 9.5, .05)
-    with m.use(STONE, (.36, .16, .11)): m.lathe([(8.9, .055), (8.4, .055)], 0, 0, 0, 48); m.lathe([(5.2, .055), (4.9, .055)], 0, 0, 0, 48)
-    for x0, x1, z0, z1 in ((-2.2, 2.2, 9.2, 25), (-2.2, 2.2, -30, -9.2), (9.2, 48, -1.6, 1.6), (-48, -9.2, -1.6, 1.6)):
+    ring(0, 9.5, .06)
+    with m.use(STONE, (.36, .16, .11)): m.lathe([(8.9, .067), (8.4, .067)], 0, 0, 0, 48); m.lathe([(5.2, .067), (4.9, .067)], 0, 0, 0, 48)
+    for x0, x1, z0, z1 in ((-2.2, 2.2, 9.2, 25), (-2.2, 2.2, -25, -9.2), (9.2, 48, -1.6, 1.6), (-48, -9.2, -1.6, 1.6)):
         with m.use(STONE, PV): m.box(x0, x1, -.1, .045, z0, z1, skip='b')
     # memorial: stepped plinth and tapering shaft
     m.tint = (.80, .79, .75)
     with m.use(STONE, (.62, .60, .56)):
         for w, h in ((3.4, .2), (2.8, .4), (2.2, .6)): m.box(-w, w, h - .2, h, -w, w, bev=.02, skip='b')
-    m.box(-1.3, 1.3, .6, 3.0, -1.3, 1.3, bev=.06, skip='b'); m.cornice(rect(-1.3, 1.3, -1.3, 1.3), 3.0, .4, .3, closed=True)
-    m.lathe([(1.25, 0), (1.2, .5), (.95, .7), (.78, 6.6), (.95, 6.8), (.95, 7.0), (0, 7.7)], 0, 0, 3.4, 4, facet=True)
-    with m.use(METAL, (.12, .10, .07)): m.box(-.8, .8, 1.2, 2.4, 1.3, 1.34, bev=.01, skip='k')
-    m.solid(-1.4, 1.4, 0, 10, -1.4, 1.4); m.solid(-3.4, 3.4, 0, .2, -3.4, 3.4); m.solid(-2.2, 2.2, 0, .6, -2.2, 2.2)
+    m.box(-1.05, 1.05, .6, 2.5, -1.05, 1.05, bev=.05, skip='b'); m.cornice(rect(-1.05, 1.05, -1.05, 1.05), 2.5, .32, .24, closed=True)
+    m.lathe([(1.0, 0), (.95, .35), (.76, .5), (.6, 3.9), (.72, 4.05), (.72, 4.2), (0, 4.7)], 0, 0, 2.82, 4, facet=True)
+    with m.use(METAL, (.12, .10, .07)): m.box(-.62, .62, 1.05, 2.0, 1.05, 1.09, bev=.01, skip='k')
+    m.solid(-1.2, 1.2, 0, 7.5, -1.2, 1.2); m.solid(-3.4, 3.4, 0, .2, -3.4, 3.4); m.solid(-2.2, 2.2, 0, .6, -2.2, 2.2)
     def hedge(x0, x1, z0, z1, h=.7):
         with m.use(LEAF, (.05, .115, .025)): m.box(x0, x1, 0, h, z0, z1, bev=.1, skip='b', cut=.8)
         m.solid(x0, x1, 0, h, z0, z1)
@@ -705,11 +706,11 @@ def square(m, o, yaw):
         with m.use(LEAF, (.05, .10, .03)): m.lathe([(r - .2, .2), (r * .6, .45), (0, .6)], x, z, 0, 14)
         if m.hi:
             with m.use(LEAF, col):
-                for i in range(70):
-                    a, q = i * 2.399, math.sqrt((i + .5) / 70) * (r - .35); m.lathe([(.12, 0), (.09, .1), (0, .14)], x + sin(a) * q, z + cos(a) * q, .32 + .25 * (1 - q / r), 5)
+                for i in range(110):
+                    a, q = i * 2.399, math.sqrt((i + .5) / 110) * (r - .35); m.lathe([(.085, 0), (.07, .07), (0, .1)], x + sin(a) * q, z + cos(a) * q, .32 + .25 * (1 - q / r), 5)
         m.solid(x - r * .8, x + r * .8, 0, .4, z - r * .8, z + r * .8)
     for sx in (-1, 1):
-        hedge(*sorted((sx * 3.0, sx * 3.8)), 11, 23); hedge(*sorted((sx * 3.0, sx * 3.8)), -28, -11)
+        hedge(*sorted((sx * 3.0, sx * 3.8)), 11, 23); hedge(*sorted((sx * 3.0, sx * 3.8)), -22.5, -11)
         for sz in (-1, 1):
             hedge(*sorted((sx * 12, sx * 44)), *sorted((sz * 2.3, sz * 3.1)))
             bed(sx * 7.6, sz * 7.6, 1.5, [(.62, .05, .06), (.75, .42, .04)][(sx * sz + 1) // 2])
