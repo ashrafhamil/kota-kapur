@@ -233,13 +233,9 @@ export class World {
       const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       if (side(m, nx, nz, 0.8) === 3) return;
       // seen from the road, so the face points back at it
-      // main roads have the black and white painted kerb; the rest is bare concrete with a stone edge on top
-      const main = city.nearest(m[0], m[1], 14)?.e.r, n = main ? Math.max(1, Math.round(L / 1.2)) : 1, y = CURB + 0.004;
-      for (let k = 0; k < n; k++) {
-        const s = k / n, t = (k + 1) / n, A = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s], B = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], c = main ? (k % 2 ? [0.17, 0.17, 0.17] : [1.5, 1.48, 1.42]) : [1.05, 1.04, 1], l = L / n;
-        kerb.quad([A[0], 0, A[1]], [B[0], 0, B[1]], [B[0], y, B[1]], [A[0], y, A[1]], [-nx, 0, -nz], l / 2, 0.1, 18, c);
-        kerb.quad([A[0], y, A[1]], [B[0], y, B[1]], [B[0] + nx * 0.16, y, B[1] + nz * 0.16], [A[0] + nx * 0.16, y, A[1] + nz * 0.16], [0, 1, 0], l / 2, 0.1, 18, c);
-      }
+      const y = CURB + 0.004;
+      kerb.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], y, b[1]], [a[0], y, a[1]], [-nx, 0, -nz], L / 2, 0.1, 18, W);
+      kerb.quad([a[0], y, a[1]], [b[0], y, b[1]], [b[0] + nx * 0.16, y, b[1] + nz * 0.16], [a[0] + nx * 0.16, y, a[1] + nz * 0.16], [0, 1, 0], L / 2, 0.1, 18, W);
       // grime along the gutter
       this.wear.quad([a[0], a[1]], [b[0], b[1]], [b[0] - nx * 0.95, b[1] - nz * 0.95], [a[0] - nx * 0.95, a[1] - nz * 0.95], 0.504, 0.996, (a[0] + a[1]) / 9, (a[0] + a[1] + L) / 9);
     });

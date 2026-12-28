@@ -28,7 +28,7 @@ const $ = (s) => document.querySelector(s),
 // hq: 1 adds contact shading and screen reflections, 2 is for strong graphics cards. far stretches the detail distances.
 const Q = {
   low: { hq: 0, scale: 0.6, shadow: 1024, shadowR: 42, traffic: 8, peds: 12, parked: 10, carHi: 16, bloom: false, far: 1 },
-  medium: { hq: 0, scale: 0.74, shadow: 1536, shadowR: 55, traffic: 12, peds: 22, parked: 16, carHi: 26, bloom: true, far: 1 },
+  medium: { hq: 0, scale: 0.66, shadow: 1536, shadowR: 50, traffic: 12, peds: 22, parked: 16, carHi: 26, bloom: true, far: 1 },
   high: { hq: 1, scale: 1, shadow: 3072, shadowR: 95, traffic: 18, peds: 34, parked: 24, carHi: 42, bloom: true, far: 1.3 },
   ultra: { hq: 2, scale: 1, shadow: 4096, shadowR: 130, traffic: 24, peds: 46, parked: 32, carHi: 80, bloom: true, far: 2, msaa: 4 },
 };
@@ -976,7 +976,7 @@ class Game {
     this.blob.instanceMatrix.needsUpdate = true;
     this.final.uniforms.exposure.value = damp(
       this.final.uniforms.exposure.value,
-      this.places.in ? 1.05 : (1.14 + N_ * 0.3 + (1 - THREE.MathUtils.smoothstep(this.sky.dir.y, 0, 0.4)) * 0.35 + this.sky.rain * this.sky.day * 0.5) * (1 + 0.36 * this.sky.day * (1 - this.sky.rain) * this.world.light.shade(p.pos.x, p.pos.z)), // the eye opens up in shaded streets and in the evening
+      this.places.in ? 1.35 : (1.14 - 0.2 * THREE.MathUtils.smoothstep(this.sky.dir.y, 0.55, 0.95) + N_ * 0.3 + (1 - THREE.MathUtils.smoothstep(this.sky.dir.y, 0, 0.4)) * 0.35 + this.sky.rain * this.sky.day * 0.5) * (1 + 0.36 * this.sky.day * (1 - this.sky.rain) * this.world.light.shade(p.pos.x, p.pos.z)), // the eye opens up in shaded streets and in the evening
       first ? 99 : 1.5,
       dt,
     );

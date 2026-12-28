@@ -56,12 +56,15 @@ void main(){ vec2 p=1./res; vec3 m=S(vUv); float lm=L(m),a=L(S(vUv+p*vec2(-.5,-.
 const SCALE = `${DITHER} uniform sampler2D tC; uniform vec2 src; uniform float t; vec3 T(vec2 i){ return texelFetch(tC,ivec2(clamp(i,vec2(0.),src-1.)),0).rgb; } float Y(vec3 c){ return c.g+.5*(c.r+c.b); }
 void E(inout vec2 D,inout float N,float w,float a,float b,float c,float d,float e){ float x=d-b,m=max(abs(d-c),abs(c-b)),l=clamp(abs(x)/max(m,1e-4),0.,1.); D.x+=x*w; N+=l*l*w; x=e-a; m=max(abs(e-c),abs(c-a)); l=clamp(abs(x)/max(m,1e-4),0.,1.); D.y+=x*w; N+=l*l*w; }
 vec3 A; float W; void K(vec2 o,vec2 D,vec2 l,float lob,float clp,vec3 c){ vec2 v=vec2(o.x*D.x+o.y*D.y,-o.x*D.y+o.y*D.x)*l; float d=min(dot(v,v),clp),b=.4*d-1.,a=lob*d-1.; b*=b; a*=a; b=1.5625*b-.5625; A+=c*b*a; W+=b*a; }
-void main(){ vec2 g=vUv*src-.5,i=floor(g),f=g-i; vec3 b=T(i+vec2(0.,-1.)),c=T(i+vec2(1.,-1.)),e=T(i+vec2(-1.,0.)),F=T(i),G=T(i+vec2(1.,0.)),h=T(i+vec2(2.,0.)),I=T(i+vec2(-1.,1.)),j=T(i+vec2(0.,1.)),k=T(i+1.),l=T(i+vec2(2.,1.)),n=T(i+vec2(0.,2.)),o=T(i+vec2(1.,2.));
+void main(){ vec2 g=vUv*src-.5,i=floor(g),f=g-i; vec3 F=T(i),G=T(i+vec2(1.,0.)),j=T(i+vec2(0.,1.)),k=T(i+1.);
+  // no edge here: a plain blend looks the same and saves eight reads
+  vec3 lo=min(min(F,G),min(j,k)),hi=max(max(F,G),max(j,k)),df=hi-lo; if(max(df.r,max(df.g,df.b))<.035){ gl_FragColor=vec4(mix(mix(F,G,f.x),mix(j,k,f.x),f.y)+dz(gl_FragCoord.xy,t),1.); return; }
+  vec3 b=T(i+vec2(0.,-1.)),c=T(i+vec2(1.,-1.)),e=T(i+vec2(-1.,0.)),h=T(i+vec2(2.,0.)),I=T(i+vec2(-1.,1.)),l=T(i+vec2(2.,1.)),n=T(i+vec2(0.,2.)),o=T(i+vec2(1.,2.));
   float yb=Y(b),yc=Y(c),ye=Y(e),yf=Y(F),yg=Y(G),yh=Y(h),yi=Y(I),yj=Y(j),yk=Y(k),yl=Y(l),yn=Y(n),yo=Y(o); vec2 D=vec2(0.); float N=0.;
   E(D,N,(1.-f.x)*(1.-f.y),yb,ye,yf,yg,yj); E(D,N,f.x*(1.-f.y),yc,yf,yg,yh,yk); E(D,N,(1.-f.x)*f.y,yf,yi,yj,yk,yn); E(D,N,f.x*f.y,yg,yj,yk,yl,yo);
   float r=dot(D,D); D=r<3e-5?vec2(1.,0.):D*inversesqrt(r); N*=.5; N*=N; float st=1./max(abs(D.x),abs(D.y)); vec2 z=vec2(1.+(st-1.)*N,1.-.5*N); float lob=.5-.29*N,cl=1./lob; A=vec3(0.); W=0.;
   K(vec2(0.,-1.)-f,D,z,lob,cl,b); K(vec2(1.,-1.)-f,D,z,lob,cl,c); K(vec2(-1.,1.)-f,D,z,lob,cl,I); K(vec2(0.,1.)-f,D,z,lob,cl,j); K(-f,D,z,lob,cl,F); K(vec2(-1.,0.)-f,D,z,lob,cl,e); K(1.-f,D,z,lob,cl,k); K(vec2(2.,1.)-f,D,z,lob,cl,l); K(vec2(2.,0.)-f,D,z,lob,cl,h); K(vec2(1.,0.)-f,D,z,lob,cl,G); K(vec2(1.,2.)-f,D,z,lob,cl,o); K(vec2(0.,2.)-f,D,z,lob,cl,n);
-  gl_FragColor=vec4(clamp(A/W,min(min(F,G),min(j,k)),max(max(F,G),max(j,k)))+dz(gl_FragCoord.xy,t),1.); }`;
+  gl_FragColor=vec4(clamp(A/W,lo,hi)+dz(gl_FragCoord.xy,t),1.); }`;
 
 const LEVELS = 5;
 export class Post {

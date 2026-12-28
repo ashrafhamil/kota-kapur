@@ -139,7 +139,7 @@ export function roadMaterial() {
     uniforms: grain(),
     pars: 'uniform sampler2D tA,tAn; float gPud;',
     map: `${ASPHALT}
-    vec3 asp=mix(vec3(.100,.099,.097),vec3(.172,.166,.155),smoothstep(.25,.75,big*.7+mid*.3)); asp*=(.25+1.5*g0)*(.55+.9*g1)*(.86+.28*fin); asp*=mix(vec3(1.),vec3(1.10,1.02,.88),smoothstep(.55,.8,vns(vWP.xz*.09+40.))*.7);
+    vec3 asp=mix(vec3(.088,.087,.086),vec3(.146,.141,.133),smoothstep(.25,.75,big*.7+mid*.3)); asp*=(.25+1.5*g0)*(.55+.9*g1)*(.86+.28*fin); asp*=mix(vec3(1.),vec3(1.10,1.02,.88),smoothstep(.55,.8,vns(vWP.xz*.09+40.))*.7);
     gPud=uWet>.01?smoothstep(1.15-uWet,1.45-uWet*.95,puddle(vWP.xz)+.0*g0):0.; diffuseColor.rgb=asp*(1.-.52*uWet)*(1.-.35*gPud);`,
     rough: 'roughnessFactor=mix(mix(.90-.1*g0,.36+.16*g0,uWet),.035,gPud);',
     normal: `float nd=smoothstep(42.,5.,length(vViewPosition)); vec3 tn=texture2D(tAn,vWP.xz*.5).xyz*2.-1.; tn.xy*=.85*nd*(1.-.55*uWet)*(1.-gPud); normal=bumpN(normal,tn,-vViewPosition,vWP.xz);`,
