@@ -65,7 +65,7 @@ export function setCityLight(L, b) {
 }
 const LAMP = `
 uniform sampler2D uLM,uSM; uniform vec4 uLB;
-vec4 cityMap(vec2 p){ vec2 u=(p-uLB.xy)/uLB.zw; return u.x<0.||u.y<0.||u.x>1.||u.y>1.?vec4(0.,1.,0.,1.):textureLod(uLM,u,0.); }
+vec4 cityMap(vec2 p){ vec2 u=(p-uLB.xy)/uLB.zw; return u.x<0.||u.y<0.||u.x>1.||u.y>1.?vec4(0.,1.,0.,0.):textureLod(uLM,u,0.); }
 vec3 lampCol(float w){ return mix(vec3(1.,.66,.34),vec3(.86,.94,1.),w); }
 // past the edge of the shadow map, shadows come from the baked grid of shadow heights
 float farShadow(vec4 c,vec3 wp,vec3 n){ vec2 q=abs(c.xy/c.w-.5)*2.; float m=max(q.x,q.y); if(m<.84) return 1.; vec2 u=(wp.xz+n.xz*2.5-uLB.xy)/uLB.zw; if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) return 1.; return mix(1.,clamp(wp.y-textureLod(uSM,u,0.).r*85.+1.3,0.,1.),smoothstep(.84,.97,m)); }
@@ -120,7 +120,8 @@ export function patch(mat, { pars = '', map, rough, normal, emis, end, mirror, u
       { vec3 wnL=normalize((vec4(normal,0.)*viewMatrix).xyz); vec4 cm=cityMap(vWP.xz+vWN.xz*1.1); float sky=mix(1.,cm.g,exp(-.20*max(vWP.y-.3,0.))); reflectedLight.indirectDiffuse*=sky; reflectedLight.indirectSpecular*=mix(1.,sky,.8);
         if(uNight>.01){ float e=cm.r; e=e*e*e*1.7+e*.16; e*=smoothstep(10.5,5.5,vWP.y)*(.42+.58*max(0.,wnL.y)); reflectedLight.directDiffuse+=diffuseColor.rgb*(1.-metalnessFactor)*lampCol(cm.b)*e*uNight*2.7;
           // the lamps themselves, mirrored: follow the reflected ray up to lamp height and see how close it comes to one
-          vec3 rv=reflect(normalize(vWP-cameraPosition),wnL); float gl=1.-roughnessFactor; if(rv.y>.04&&gl>.2&&vWP.y<6.){ vec4 b=cityMap(vWP.xz+rv.xz/rv.y*(6.9-vWP.y)); float q=b.r*b.r; q*=q; reflectedLight.directSpecular+=lampCol(b.b)*q*(.05+.95*pow(1.-rv.y,5.))*gl*gl*uNight*7.; } } }`,
+          vec3 rv=reflect(normalize(vWP-cameraPosition),wnL); float gl=1.-roughnessFactor; if(rv.y>.04&&gl>.2&&vWP.y<6.){ vec4 b=cityMap(vWP.xz+rv.xz/rv.y*(6.9-vWP.y)); float q=b.r*b.r; q*=q; reflectedLight.directSpecular+=lampCol(b.b)*q*(.05+.95*pow(1.-rv.y,5.))*gl*gl*uNight*7.;
+          ${mirror && !U.hq.value ? '// no screen reflections here: look for a lit shopfront where the ray is about shop window height\n float sh=cityMap(vWP.xz+rv.xz/rv.y*1.3).a+.6*cityMap(vWP.xz+rv.xz/rv.y*2.3).a; reflectedLight.directSpecular+=vec3(1.,.74,.46)*sh*sh*(.03+.97*pow(1.-rv.y,5.))*gl*gl*uNight*.55;' : ''} } } }`,
     );
     sh.fragmentShader = f;
   };

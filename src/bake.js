@@ -27,11 +27,10 @@ export class CityLight {
     for (let i = 0; i < near.length; i++) if (tall[i]) (near[i] = 1), (wide[i] = Math.min(1, tall[i] / HK / 11));
     for (const t of trees) this.disc(t.x - x0, t.z - z0, t.r * 0.8, (o) => (leaf[o] = 1));
     blur(blur(near, W, H, 1), W, H, 1), blur(blur(wide, W, H, 6), W, H, 6), blur(leaf, W, H, 2);
-    // red: lamp light, green: open sky, blue: how white the nearest lamps are
+    // red: lamp light, green: open sky, blue: how white the nearest lamps are, alpha: lit shopfronts
     const d = new Uint8Array(W * H * 4);
     for (let i = 0; i < near.length; i++) {
       d[i * 4 + 1] = 255 * (1 - 0.92 * Math.min(1, near[i] * 1.05)) * (1 - 0.42 * wide[i]) * (1 - 0.38 * leaf[i]);
-      d[i * 4 + 3] = 255;
     }
     const glow = (l, out, R, peak, k, cut, white) => {
       const lx = l.x + Math.sin(l.yaw) * out - x0, lz = l.z + Math.cos(l.yaw) * out - z0;
@@ -43,7 +42,14 @@ export class CityLight {
       }
     };
     for (const l of lamps) glow(l, 1.8, 24, 200, 0.03, 9, l.led ? 1 : 0);
-    for (const s of shops) glow(s, 0.6, 7, 120, 0.16, 13, 0.4);
+    for (const s of shops) {
+      glow(s, 0.6, 7, 120, 0.16, 13, 0.4);
+      const lx = s.x - x0, lz = s.z - z0;
+      for (let j = Math.max(0, Math.floor(lz - 4)); j < Math.min(H, lz + 4); j++) for (let i = Math.max(0, Math.floor(lx - 4)); i < Math.min(W, lx + 4); i++) {
+        const o = (j * W + i) * 4 + 3;
+        d[o] = Math.max(d[o], 255 * (1 - Math.hypot(i + 0.5 - lx, j + 0.5 - lz) / 3.6));
+      }
+    }
     const t = (this.map = new THREE.DataTexture(d, W, H, THREE.RGBAFormat));
     t.magFilter = t.minFilter = THREE.LinearFilter;
     t.needsUpdate = true;

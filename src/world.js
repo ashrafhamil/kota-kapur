@@ -236,7 +236,7 @@ export class World {
       // main roads have the black and white painted kerb; the rest is bare concrete with a stone edge on top
       const main = city.nearest(m[0], m[1], 14)?.e.r, n = main ? Math.max(1, Math.round(L / 1.2)) : 1, y = CURB + 0.004;
       for (let k = 0; k < n; k++) {
-        const s = k / n, t = (k + 1) / n, A = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s], B = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], c = main ? (Math.floor((A[0] + A[1]) / 1.2 + k) % 2 ? [0.16, 0.16, 0.16] : [1.75, 1.74, 1.68]) : [1.05, 1.04, 1], l = L / n;
+        const s = k / n, t = (k + 1) / n, A = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s], B = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], c = main ? (k % 2 ? [0.17, 0.17, 0.17] : [1.5, 1.48, 1.42]) : [1.05, 1.04, 1], l = L / n;
         kerb.quad([A[0], 0, A[1]], [B[0], 0, B[1]], [B[0], y, B[1]], [A[0], y, A[1]], [-nx, 0, -nz], l / 2, 0.1, 18, c);
         kerb.quad([A[0], y, A[1]], [B[0], y, B[1]], [B[0] + nx * 0.16, y, B[1] + nz * 0.16], [A[0] + nx * 0.16, y, A[1] + nz * 0.16], [0, 1, 0], l / 2, 0.1, 18, c);
       }

@@ -77,7 +77,7 @@ export class Post {
     this.small = T({}, { depthBuffer: false });
     this.down = pass({ t: u(null), px: u(new V2()), first: u(0) }, DOWN);
     this.up = pass({ t: u(null), b: u(null), px: u(new V2()), w: u(0.6) }, UP);
-    this.end = pass({ tC: u(null), tB: u(null), res: u(new V2()), exposure: u(1), t: u(0), glow: u(0), grain: u(1), contrast: u(1.42), sat: u(1.26) }, FINAL, { SHARP: q.scale < 1 ? '.62' : '.32' });
+    this.end = pass({ tC: u(null), tB: u(null), res: u(new V2()), exposure: u(1), t: u(0), glow: u(0), grain: u(1), contrast: u(1.42), sat: u(1.26) }, FINAL, { SHARP: q.scale < 1 ? '.28' : '.3' });
     this.uniforms = this.end.material.uniforms;
     this.scale = pass({ tC: u(null), src: u(new V2()), t: u(0) }, SCALE);
     if (hq) {
