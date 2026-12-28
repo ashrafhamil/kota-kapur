@@ -128,6 +128,10 @@ class Game {
     this.cam = new THREE.PerspectiveCamera(62, 1, 0.12, 9500);
     this.phys = new R.World({ x: 0, y: -14, z: 0 });
     this.phys.timestep = 1 / 60;
+    // After every step Rapier walks all colliders (13,000 here) in case soft bodies made or lost some.
+    // There are no soft bodies, and removing a rigid body already forgets its own colliders.
+    this.phys.mapNewSoftBodies = () => {};
+    this.phys.colliders.unmapRemovedColliders = () => {};
     this.ev = new R.EventQueue(true);
     const A = (this.assets = { people: {} });
     let n = 0;
