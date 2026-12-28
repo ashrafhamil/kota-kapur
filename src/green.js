@@ -5,19 +5,19 @@ import { patch, tex } from './materials.js';
 const V3 = THREE.Vector3, UP = new V3(0, 1, 0);
 // ---------- grass tufts: one instanced mesh that follows the player ----------
 export class Grass {
-  constructor(scene, mat, geos, green, R) {
-    this.green = green; this.R = R; this.x = this.z = 1e9;
-    this.ims = geos.map((g, i) => { const m = new THREE.InstancedMesh(g, mat, i ? 500 : 5200); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3); scene.add(m); return m; });
+  constructor(scene, mat, geos, green, R, bare = () => false) {
+    this.bare = bare; this.green = green; this.R = R; this.x = this.z = 1e9;
+    this.ims = geos.map((g, i) => { const m = new THREE.InstancedMesh(g, mat, i ? 700 : 9000); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3); scene.add(m); return m; });
   }
   update(x, z) {
     if (Math.hypot(x - this.x, z - this.z) < 1.5) return;
     this.x = x; this.z = z;
-    const { R, green, ims } = this, st = 0.82, n = [0, 0], N = Math.ceil(R / st), ci = Math.round(x / st), cj = Math.round(z / st), h = (a, b, c) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return v - Math.floor(v); };
+    const { R, green, ims } = this, st = 0.6, n = [0, 0], N = Math.ceil(R / st), ci = Math.round(x / st), cj = Math.round(z / st), h = (a, b, c) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return v - Math.floor(v); };
     for (let j = -N; j <= N; j++) for (let i = -N; i <= N; i++) {
       const a = ci + i, b = cj + j, px = (a + h(a, b, 1)) * st, pz = (b + h(a, b, 2)) * st, d = Math.hypot(px - x, pz - z); if (d > R) continue;
-      const g = green.at(px, pz), s = city.surface(px, pz); if ((s !== 4 && s !== 0) || h(a, b, 3) > g * (0.55 + 0.45 * Math.sin(px * 0.13) * Math.cos(pz * 0.11) + 0.35)) continue;
+      const g = green.at(px, pz), s = city.surface(px, pz); if ((s !== 4 && s !== 0) || h(a, b, 3) > g * (0.55 + 0.45 * Math.sin(px * 0.13) * Math.cos(pz * 0.11) + 0.35) || this.bare(px, pz)) continue;
       const w = h(a, b, 4) < (s === 4 ? 0.02 : 0.13) ? 1 : 0, im = ims[w], k = n[w]; if (k >= im.instanceMatrix.count) continue; n[w]++;
-      const f = Math.min(1, (R - d) / (R * 0.3)), t = h(a, b, 5) * 6.28, c = Math.cos(t), q = Math.sin(t), y = (s === 4 ? 0.42 : 0.7) * (0.7 + h(a, b, 6) * 0.7) * (0.25 + 0.75 * f), l = 0.8 + h(a, b, 7) * 0.5, T = 0.75 + 0.4 * h(a, b, 8), dry = h(Math.floor(px / 5), Math.floor(pz / 5), 9) * 0.35;
+      const f = Math.min(1, (R - d) / (R * 0.3)), t = h(a, b, 5) * 6.28, c = Math.cos(t), q = Math.sin(t), y = (s === 4 ? 0.42 : 0.7) * (0.7 + h(a, b, 6) * 0.7) * (0.25 + 0.75 * f), l = 0.5 + h(a, b, 7) * 0.35, T = 0.75 + 0.4 * h(a, b, 8), dry = h(Math.floor(px / 5), Math.floor(pz / 5), 9) * 0.35;
       im.instanceMatrix.array.set([c * l, 0, -q * l, 0, 0, y, 0, 0, q * l, 0, c * l, 0, px, CURB, pz, 1], k * 16); im.instanceColor.array.set([T * (0.95 + dry), T, T * (0.85 - dry * 0.6)], k * 3);
     }
     ims.forEach((m, i) => { m.count = n[i]; m.visible = n[i] > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; });

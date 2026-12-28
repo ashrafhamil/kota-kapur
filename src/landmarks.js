@@ -104,6 +104,10 @@ export class Landmarks {
   blocked(x, z) {
     return !this.planting && this.list.some((e) => !e.name.startsWith('bridge') && this.dist(e, x, z) < (e.name === 'square' ? 1 : 3));
   }
+  // the station garden brings its own paving
+  paved(x, z) {
+    return this.list.some((e) => !e.name.startsWith('bridge') && this.dist(e, x, z) < 0.4);
+  }
   // the bridges bring their own sides
   span(x, z) {
     return this.list.some((e) => e.name.startsWith('bridge') && this.dist(e, x, z) < 0.8);

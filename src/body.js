@@ -40,7 +40,7 @@ const dirs = `
     if(receiveShadow) sh=getShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,directionalLightShadows[0].shadowIntensity,-uSB,2.,vDirectionalShadowCoord[0]);
     #endif
     vec3 k=vec3(.40,.16,.10),w=max(vec3(0.),(nl+k)/(1.+k))-max(0.,nl);
-    outgoingLight+=diffuseColor.rgb*vec3(1.15,.62,.5)*w*directionalLights[0].color*sh*gSkin*RECIPROCAL_PI;
+    outgoingLight+=diffuseColor.rgb*vec3(.95,.62,.5)*w*directionalLights[0].color*sh*gSkin*RECIPROCAL_PI;
   }
   #endif`;
 const SB = { value: 0.002 };
@@ -63,7 +63,7 @@ function material(src, wear) {
     gSkin=(1.-gHair)*(1.-smoothstep(.55,.92,tc.a));
     int sl=int(vK.x*3.+.5); vec3 cc=tc.rgb;
     if(sl>0){ vec4 dy=uDye[sl-1]; float av=sl==1?uAvg.x:sl==2?uAvg.y:uAvg.z; cc=mix(cc,dy.rgb*min(dot(cc,vec3(.2126,.7152,.0722))/av,2.4),dy.a*(1.-gSkin)); }
-    cc*=mix(vec3(1.),uTone,gSkin*(1.-gEye)); cc*=1.-.35*uWet*(1.-gSkin);
+    cc*=mix(vec3(1.),uTone,gSkin*(1.-gEye)); cc=mix(cc,vec3(dot(cc,vec3(.2126,.7152,.0722))),.24*gSkin*(1.-gEye)); cc*=1.-.35*uWet*(1.-gSkin);
     diffuseColor=vec4(cc,1.);`,
     rough: `vec4 nt=texture2D(normalMap,vNormalMapUv); gGloss=nt.b; float vd=length(vViewPosition);
     roughnessFactor=gSkin>.5?clamp(.60-gGloss*.42,.32,.7):gHair>.5?.8:clamp(.93-gGloss*1.1,.3,.95); roughnessFactor=mix(roughnessFactor,.07,gEye); roughnessFactor*=1.-.35*uWet;`,

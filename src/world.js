@@ -563,7 +563,7 @@ export class World {
       if (t.pot) { pot.add(pg, null, mtx(t.x, CURB, t.z, 0, t.s), null, 1e9, 70 * K); put(t.n, t.x, t.z, t.s, t.yaw, 0, CURB + 0.33 * t.s, 60 * K); } else put(t.n, t.x, t.z, t.s, t.yaw, TRUNK[t.n], CURB, t.n === 'hedge0' ? 130 * K : 1e9);
     }
     for (const p of this.L.props) if (p.plant) put(p.plant, p.x, p.z, p.plant === 'bush0' ? 0.62 : 0.5, p.yaw, 0, CURB + 0.42, 120 * K);
-    if (K > 0.6) this.grass = new Grass(this.scene, leaf, [G.grass0.leaf[0], G.weed0.leaf[0]], this.green, K >= 1 ? 26 : 17);
+    if (K > 0.6) this.grass = new Grass(this.scene, leaf, [G.grass0.leaf[0], G.weed0.leaf[0]], this.green, K >= 1 ? 26 : 17, (x, z) => this.marks.paved(x, z));
     this.wires();
   }
   // power and phone cables sagging from pole to pole, and down to the shops

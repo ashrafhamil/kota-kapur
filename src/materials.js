@@ -454,7 +454,8 @@ export function leafMaterial(map) {
         '#include <lights_physical_pars_fragment>',
         `#include <lights_physical_pars_fragment>
       void RE_Direct_Leaf(const in IncidentLight directLight,const in vec3 geometryPosition,const in vec3 geometryNormal,const in vec3 geometryViewDir,const in vec3 geometryClearcoatNormal,const in PhysicalMaterial material,inout ReflectedLight reflectedLight){
-        RE_Direct_Physical(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
+        // no mirror-like glare off a leaf card facing a low sun
+        vec3 sp=reflectedLight.directSpecular; RE_Direct_Physical(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight); reflectedLight.directSpecular=mix(sp,reflectedLight.directSpecular,.15);
         float th=.30*saturate(.35-dot(geometryNormal,directLight.direction))+.55*pow(saturate(dot(-geometryViewDir,directLight.direction)),5.);
         reflectedLight.directDiffuse+=directLight.color*material.diffuseContribution*vec3(1.05,1.15,.45)*th*RECIPROCAL_PI;
       }
