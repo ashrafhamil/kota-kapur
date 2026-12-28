@@ -708,7 +708,7 @@ export class Story {
       G.audio.phone();
     }
     if (c && near(p.pos, c.at, p.car ? 5.5 : 2.2) && !M.cool && !G.places.in && !p.down) {
-      if (G.wanted > 0) return 'Hilangkan polis dulu';
+      if (G.wanted >= 1) return 'Hilangkan polis dulu';
       if (I.hit('KeyE')) this.start();
       return `<k>E</k> Cerita: ${c.name}`;
     }
@@ -840,7 +840,8 @@ export class Story {
       now = this.rides.filter((v) => this.up(v));
     d.ht -= dt;
     if (d.left > 0 && now.length < H.n && d.ht <= 0) {
-      const v = G.traffic.randomSpawn(45, 150, H.type || 'sedan', { cop: 1, cruise: H.cruise || 28, target: () => ({ ...ram(v, this.focus(H.on)), k: H.on || 'p' }) });
+      let v = null; // asked for a target before it exists
+      v = G.traffic.randomSpawn(45, 150, H.type || 'sedan', { cop: 1, cruise: H.cruise || 28, target: () => ({ ...ram(v, this.focus(H.on)), k: H.on || 'p' }) });
       if (v) {
         Object.assign(v, { foe: 1, touched: true, keep: true, name: H.name || 'Orang Rimau', counted: false, health: H.hp || 70 });
         v.paint.setHex(H.paint ?? 0x3a0d0b);

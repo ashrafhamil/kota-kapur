@@ -4,7 +4,8 @@
   const g = G,
     I = g.I,
     p = g.player,
-    real = g.frame.bind(g),
+    own = (o, k) => Object.getPrototypeOf(o)[k].bind(o),
+    real = own(g, 'frame'),
     C = window.CITY,
     hyp = (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
     wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)),
@@ -13,41 +14,42 @@
   g.composer.render = () => {};
   g.world.cull = () => {};
   // nobody is watching: draw the map now and then
-  const hud = g.hud.frame.bind(g.hud);
+  const hud = own(g.hud, 'frame');
   let hn = 0;
   g.hud.frame = (dt) => ++hn % 6 === 0 && hud(dt * 6);
-  g.sky.update = ((f) => (dt, a, c) => hn % 6 === 0 && f(dt * 6, a, c))(g.sky.update.bind(g.sky));
+  g.sky.update = ((f) => (dt, a, c) => hn % 6 === 0 && f(dt * 6, a, c))(own(g.sky, 'update'));
   const B = (window.BOT = { cheats: [], pick: {}, t: 0, log: [], goal: null, stops: 0 });
   B.cheat = (t) => B.cheats.push(t);
   const press = (k) => (I.h[k] = 1),
     hold = (k, on = 1) => (I.d[k] = on ? 1 : 0);
+  // people do not go round the block for a one-way sign when nobody is looking: the same map, with the wrong way allowed but dearer
+  const seen = new Map(),
+    M2 = Object.create(C);
+  M2.out = C.out.map((L) => [...L]);
+  C.out.forEach((L) => L.forEach((q) => !C.out[q.b].some((o) => o.b === q.a && Math.abs(o.len - q.len) < 1) && M2.out[q.b].push({ ...q, a: q.b, b: q.a, len: q.len * 4, path: { p: [...q.path.p].reverse() } })));
+  M2.nearest = (x, z, ...o) => {
+    const n = C.nearest(x, z, ...o);
+    if (!n) return n;
+    if (!seen.has(n.e)) seen.set(n.e, Object.assign(Object.create(n.e), { k: 1 }));
+    return { ...n, e: seen.get(n.e) };
+  };
+  const way = (a, b) => M2.route(a, b) || [];
   // ----- driving: follow the road to a place, slow down for bends, go round what is in the way -----
   // want: speed limit. close: how near to stop (or -1 to run straight into it)
-  B.drive = (to, want = 24, close = 3) => {
-    const v = p.car,
-      f = v.fwd,
-      D = hyp(v.pos, to);
-    if (!B.path || (B.pt -= 1 / 30) <= 0 || hyp(B.pathTo, to) > 14) {
-      B.path = C.route(v.pos, to) || [];
-      B.pathTo = { x: to.x, z: to.z };
-      B.pt = 1.6;
-    }
-    // where to steer: a point a little way along the route
-    const look = 7 + Math.abs(v.speed) * 0.55;
-    let q = { x: to.x, z: to.z },
-      left = 0,
+  // a function that gives the point so many metres further along a route, on the left side of the road
+  const ahead = (P, pos, off = 1.7) => {
+    let left = 0,
       k = 0,
       best = 1e9;
-    const P = B.path;
     for (let i = 0; i < P.length - 1; i++) {
       const [ax, az] = P[i],
         [bx, bz] = P[i + 1],
         L = Math.hypot(bx - ax, bz - az) || 1,
-        t = clamp(((v.pos.x - ax) * (bx - ax) + (v.pos.z - az) * (bz - az)) / (L * L), 0, 1),
-        d = Math.hypot(ax + (bx - ax) * t - v.pos.x, az + (bz - az) * t - v.pos.z);
+        t = clamp(((pos.x - ax) * (bx - ax) + (pos.z - az) * (bz - az)) / (L * L), 0, 1),
+        d = Math.hypot(ax + (bx - ax) * t - pos.x, az + (bz - az) * t - pos.z);
       if (d < best) ((best = d), (k = i), (left = L * t));
     }
-    const along = (m) => {
+    return (m) => {
       let i = k,
         s = left + m;
       while (i < P.length - 1) {
@@ -56,47 +58,88 @@
           const u = s / (L || 1),
             fx = (P[i + 1][0] - P[i][0]) / (L || 1),
             fz = (P[i + 1][1] - P[i][1]) / (L || 1);
-          return { x: P[i][0] + (P[i + 1][0] - P[i][0]) * u + fz * 1.7, z: P[i][1] + (P[i + 1][1] - P[i][1]) * u - fx * 1.7, fx, fz };
+          return { x: P[i][0] + (P[i + 1][0] - P[i][0]) * u + fz * off, z: P[i][1] + (P[i + 1][1] - P[i][1]) * u - fx * off, fx, fz };
         }
         s -= L;
         i++;
       }
       return null;
     };
+  };
+  B.drive = (to, want = 24, close = 3, trail) => {
+    const v = p.car,
+      f = v.fwd,
+      D = hyp(v.pos, to);
+    if (!B.path || (B.pt -= 1 / 30) <= 0 || hyp(B.pathTo, to) > 14) {
+      B.path = way(v.pos, to);
+      B.pathTo = { x: to.x, z: to.z };
+      B.pt = 1.6;
+    }
+    // where to steer: a point a little way along the route
+    const look = 7 + Math.abs(v.speed) * 0.55;
+    let q = { x: to.x, z: to.z };
+    const along = trail?.length > 1 ? ahead(trail, v.pos, 0) : ahead(B.path, v.pos);
     const a = along(look),
       far = along(look + 6 + Math.abs(v.speed) * 1.3);
     if (a && D > 9) q = a;
     if (a && far && D > 14) want = Math.min(want, 5.5 + 26 * Math.max(0, a.fx * far.fx + a.fz * far.fz) ** 4 + (f.x * a.fx + f.z * a.fz > 0.95 ? 2 : 0));
     if (close >= 0) want = Math.min(want, Math.max(0, Math.sqrt(Math.max(0, D - close) * 7)));
-    // cars in the way
-    let side = 0;
-    if (close >= 0 || D > 25)
-      for (const o of g.traffic.list) {
-        if (o === v) continue;
-        const dx = o.pos.x - v.pos.x,
-          dz = o.pos.z - v.pos.z,
-          al = dx * f.x + dz * f.z,
-          la = dx * f.z - dz * f.x;
-        if (al < 1 || al > 9 + v.speed * 1.4 || Math.abs(la) > 2.1) continue;
-        side = la > 0 ? -1 : 1;
-        if (al < 5 + v.speed * 0.9) want = Math.min(want, Math.max(5, o.vel.x * f.x + o.vel.z * f.z + (al - 5) * 0.8));
+    let ang = Math.atan2((q.x - v.pos.x) * f.z - (q.z - v.pos.z) * f.x, (q.x - v.pos.x) * f.x + (q.z - v.pos.z) * f.z);
+    // look at what is ahead and steer for the clearest way close to where we want to go
+    if ((close >= 0 && D > close + 5) || D > 25) {
+      if ((B.eye = (B.eye || 0) + 1) % 2 === 0 || !B.free) {
+        const reach = 5 + Math.abs(v.speed) * 1.05,
+          free = (a) => {
+            const s = Math.sin(a),
+              c = Math.cos(a),
+              dx = f.x * c + f.z * s,
+              dz = f.z * c - f.x * s;
+            let m = reach;
+            for (const o of [-0.95, 0, 0.95]) {
+              const h = g.phys.castRay(new g.R.Ray({ x: v.pos.x + f.z * o, y: v.pos.y + 0.55, z: v.pos.z - f.x * o }, { x: dx, y: 0, z: dz }), reach + v.spec.half[2], true, undefined, undefined, undefined, v.phys.body);
+              if (h) m = Math.min(m, Math.max(0, h.timeOfImpact - v.spec.half[2]));
+            }
+            return m / reach;
+          },
+          want = clamp(ang, -0.9, 0.9);
+        let top = -9;
+        for (const a of [0, 0.12, -0.12, 0.26, -0.26, 0.45, -0.45, 0.7, -0.7]) {
+          const t = clamp(want + a, -1, 1),
+            r = free(t),
+            n = r * 2 - Math.abs(a) * 0.9 - (B.free && Math.abs(t - B.free.t) > 0.5 ? 0.15 : 0);
+          if (n > top) ((top = n), (B.free = { t, r, reach }));
+        }
       }
-    if (side) ((q = { x: q.x + f.z * side * 3, z: q.z - f.x * side * 3 }), (B.side = side));
-    const dx = q.x - v.pos.x,
-      dz = q.z - v.pos.z,
-      ang = Math.atan2(dx * f.z - dz * f.x, dx * f.x + dz * f.z);
+      if (Math.abs(ang) < 1.2) ang = B.free.t;
+      want = Math.min(want, Math.max(4, B.free.r * B.free.reach * 0.85));
+    }
     if (Math.abs(ang) > 1.2) want = Math.min(want, 5);
-    // stuck: back up, turning
+    // stuck: back out one way, then go forward the other way
     if (want > 2 && Math.abs(v.speed) < 0.8) B.stuck = (B.stuck || 0) + 1 / 30;
-    else B.stuck = Math.max(0, (B.stuck || 0) - 1 / 15);
-    if (B.stuck > 1.3) ((B.rev = 1.5), (B.stuck = 0), B.stops++);
+    else B.stuck = Math.max(0, (B.stuck || 0) - 1 / 45);
+    if (B.stuck > 1) {
+      // the same spot again and again: say so and help it out
+      const K = B.jam && hyp(B.jam, v.pos) < 7 && B.t - B.jam.t < 45 ? B.jam : (B.jam = { x: v.pos.x, z: v.pos.z, t: B.t, n: 0 });
+      const o = ++K.n > 5 && ahead(B.path, v.pos)(9);
+      if (o) {
+        g.traffic.clear(o.x, o.z);
+        v.phys.body.setTranslation({ x: o.x, y: v.pos.y + 0.3, z: o.z }, true);
+        v.phys.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        const w = Math.atan2(o.fx, o.fz) / 2;
+        v.phys.body.setRotation({ x: 0, y: Math.sin(w), z: 0, w: Math.cos(w) }, true);
+        B.jam = null;
+        B.cheat('car lifted out of a jam');
+      }
+    }
+    if (B.stuck > 1) ((B.rev = 1.6 + Math.random()), (B.stuck = 0), B.stops++, (B.rs = Math.random() < 0.75 ? -Math.sign(ang || 1) : Math.sign(ang || 1)));
     if (B.rev > 0) {
       B.rev -= 1 / 30;
       v.ctl.t = -1;
-      v.ctl.s = -Math.sign(ang || 1) * 0.9;
+      v.ctl.s = B.rs * 0.95;
       v.ctl.h = false;
       return D;
     }
+    if (v.spec.bike) want = Math.min(want, 17);
     const e = want - v.speed;
     v.ctl.t = want < 0.4 && Math.abs(v.speed) < 1 ? 0 : clamp(e * (e > 0 ? 0.5 : 0.35), -1, 1);
     v.ctl.s = clamp(ang * 2.1, -1, 1);
@@ -104,20 +147,32 @@
     return D;
   };
   // the game reads the keys into ctl; the bot steers like a pad, so it takes over right after that
-  const controls = g.controls.bind(g);
+  const controls = own(g, 'controls');
   g.controls = (dt) => {
     controls(dt);
     if (B.at && p.car) B.drive(...B.at);
+  };
+  // where somebody drove, so they can be followed round corners
+  B.crumbs = (q) => {
+    if (B.cq !== q) ((B.cq = q), (B.cr = []));
+    const L = B.cr,
+      e = L[L.length - 1];
+    if (!e || Math.hypot(e[0] - q.pos.x, e[1] - q.pos.z) > 3) L.push([q.pos.x, q.pos.z]);
+    return L;
   };
   // ----- on foot -----
   B.walk = (to, o = {}) => {
     const D = hyp(p.pos, to);
     if (D < (o.close ?? 0.6)) return (hold('KeyW', 0), hold('ShiftLeft', 0), D);
     let q = to;
-    if (D > 30 && !g.places.in) {
-      if (!B.foot || (B.ft -= 1 / 30) <= 0) ((B.foot = C.route(p.pos, to) || []), (B.ft = 2));
-      const n = B.foot.find(([x, z], i) => i && Math.hypot(x - p.pos.x, z - p.pos.z) > 6);
-      if (n) q = { x: n[0], z: n[1] };
+    // straight there over open ground, by the streets when a building is in between
+    const clear = () => {
+      for (let i = 4; i < D; i += 3) if (C.surface(p.pos.x + ((to.x - p.pos.x) * i) / D, p.pos.z + ((to.z - p.pos.z) * i) / D) === 5) return false;
+      return true;
+    };
+    if (D > 30 && !g.places.in && (D > 150 || !clear())) {
+      if (!B.foot || (B.ft -= 1 / 30) <= 0) ((B.foot = way(p.pos, to)), (B.ft = 2));
+      q = ahead(B.foot, p.pos, 5)(7) || to;
     }
     B.mvd = (B.mvd || 0) + 1 / 30;
     if (B.mvd > 0.8) {
@@ -199,9 +254,8 @@
     if (v) {
       if (p.car === v) return true;
       if (p.car) return B.out(), false;
-      if (B.walk(v.pos, { close: 2.4 }) < 2.9 || g.nearestCar() === v) {
-        if (g.nearestCar() === v) press('KeyF');
-      }
+      if (g.nearestCar() === v) press('KeyF');
+      else B.walk(v.pos, { close: 0.3, run: hyp(v.pos, p.pos) > 5 });
       return false;
     }
     if (p.car && p.car.health > 12) return true;
@@ -229,10 +283,16 @@
   const DO = {
     drive(S, s) {
       if (!B.car(S.car && !S.car.dead ? S.car : null)) return;
-      if (g.wanted > 0 && !s.hot) return B.flee();
-      B.at = [s.drive, s.careful ? 9 : 24, 2.5];
+      if (g.wanted >= 1 && !s.hot) return B.flee();
+      B.at = [s.drive, s.careful ? 9 : 17, 2.5];
     },
-    take: (S) => B.car(S.car),
+    // a long way off: borrow something to get there, and walk the last bit
+    take(S) {
+      const D = hyp(S.car.pos, p.pos);
+      if (p.car !== S.car && D > (p.car ? 40 : 90)) return B.car() && (B.at = [S.car.pos, 18, 34]);
+      p.crouch = !p.car && !S.f.alert && D < 34 && S.foes.length > 0;
+      B.car(S.car);
+    },
     meet(S, s) {
       if (B.car()) B.at = [s, 24, 4];
     },
@@ -247,7 +307,7 @@
       if (s.car) {
         if (!B.car()) return;
         if (g.wanted > 0) g.wanted > 1 && B.flee();
-        B.at = [q, 24, 2];
+        B.at = [q, 18, 2];
         if (hyp(q, p.pos) < 5 && Math.abs(p.car.speed) < 3 && !S.d.w) press('KeyE');
       } else if (B.walk(q) < 1.8 && !S.d.w) press('KeyE');
     },
@@ -277,14 +337,15 @@
       B.at = [{ x: q.pos.x + q.vel.x * 0.3, z: q.pos.z + q.vel.z * 0.3 }, 38, -1];
     },
     tail(S) {
+      B.crumbs(S.prey);
       if (!B.car()) return;
       const D = hyp(S.prey.pos, p.pos);
-      B.at = [S.prey.pos, D > 60 ? 17 : D > 42 ? 10 : D > 34 ? 6 : 0, 36];
+      B.at = [S.prey.pos, D > 60 ? 17 : D > 42 ? 10 : D > 34 ? 6 : 0, 36, B.crumbs(S.prey)];
     },
     escort(S) {
       if (!B.car()) return;
       const D = hyp(S.buddy.pos, p.pos);
-      B.at = [S.buddy.pos, D > 40 ? 22 : D > 20 ? 14 : 4, 12];
+      B.at = [S.buddy.pos, D > 40 ? 22 : D > 20 ? 14 : 4, 12, B.crumbs(S.buddy)];
     },
     race(S, s) {
       if (!B.car(S.car && !S.car.dead ? S.car : null)) return;
@@ -400,7 +461,7 @@
       return;
     }
     if (!M.cur) return;
-    if (B.kind !== S.s && M.cur.run) ((B.kind = S.s), B.stop(), (B.lk = undefined), (B.path = B.foot = null), B.log.push(S.kind));
+    if (B.kind !== S.s && M.cur.run) ((B.kind = S.s), B.stop(), (B.lk = undefined), (B.path = B.foot = B.free = null), B.log.push(S.kind));
     if (M.cur.run) DO[S.kind](S, S.s);
     else old[M.cur.id]?.(M.cur);
   };
@@ -415,7 +476,7 @@
         B.t += 1 / 30;
         real(1 / 30);
         if (window.ERR) return 'ERR ' + window.ERR;
-        if ((B.tr = (B.tr || 0) - 1 / 30) <= 0) ((B.tr = 20), B.diary.push(B.state()));
+        if ((B.tr = (B.tr || 0) - 1 / 30) <= 0) ((B.tr = 6), B.diary.push(B.state()));
         if (end?.()) return true;
       }
       await new Promise((f) => setTimeout(f, g.places.busy ? 40 : 0));

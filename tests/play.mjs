@@ -2,7 +2,7 @@
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { launch, T, until } from './browser.mjs';
-const b = await launch({ defaultViewport: { width: 960, height: 540 } }), p = await b.newPage(), errs = [];
+const b = await launch({ defaultViewport: process.env.NODRAW ? { width: 480, height: 270 } : { width: 960, height: 540 } }), p = await b.newPage(), errs = [];
 p.on('pageerror', (e) => errs.push((e.stack || e.message).slice(0, 500)));
 p.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && errs.push(m.text().slice(0, 300)));
 await p.goto((process.env.URL || 'http://localhost:5180/') + '?auto=1&q=low&h=11');
@@ -89,7 +89,7 @@ const say = (r) => `${r.t}s, ${r.steps}${r.fails.length ? ' | tries: ' + r.fails
 const bot = async (f, ...a) => {
   if (!q) await page(); const t0 = Date.now(); let b0 = await q.evaluate(() => BOT.t);
   await q.evaluate((f, a) => { window.OUT = null; (0, eval)('(' + f + ')')(...a).then((r) => (window.OUT = { r }), (e) => (window.OUT = { e: String(e.stack || e) })); }, String(f).startsWith('async') ? String(f) : 'async ' + f, a);
-  for (;;) { await wait(400); const o = await q.evaluate(() => OUT || { t: BOT.t }); if ('r' in o) { console.log(`     (${Math.round((Date.now() - t0) / 1000)} s here, ${Math.round((await q.evaluate(() => BOT.t)) - b0)} s in the game)`); return o.r; } if (o.e) throw Error(o.e); if (Date.now() - t0 > 24e5) throw Error('never finished'); }
+  let nl = 0; for (;;) { await wait(400); const o = await q.evaluate(() => OUT || { t: BOT.t, d: BOT.diary }); if (process.env.WATCH && o.d) { if (o.d.length < nl) nl = 0; for (; nl < o.d.length; nl++) console.log('       ~ ' + o.d[nl]); } if ('r' in o) { console.log(`     (${Math.round((Date.now() - t0) / 1000)} s here, ${Math.round((await q.evaluate(() => BOT.t)) - b0)} s in the game)`); return o.r; } if (o.e) throw Error(o.e); if (Date.now() - t0 > 24e5) throw Error('never finished'); }
 };
 const N = 15;
 // the last one twice: once for each ending, and the robbery both ways

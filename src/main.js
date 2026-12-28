@@ -378,8 +378,11 @@ class Game {
     if (Math.ceil(this.wanted) > b) this.audio.blip(300);
   }
   // off the bike and onto the road
-  thrown(v, l = v.last || v.vel) {
+  thrown(v, l, dv = 99) {
     const p = this.player;
+    l ||= v.last || v.vel;
+    // in a race it takes a proper crash
+    if (dv < 10 && v === this.story.car && this.story.s?.race) return;
     if (v.driver === 'player') {
       this.exit();
       if (p.hp > 0 && !p.down) p.knock({ x: l.x * 0.6, y: 3.2, z: l.z * 0.6 });
@@ -488,7 +491,8 @@ class Game {
         dz = this.player.pos.z - v.pos.z,
         al = Math.max(0, Math.abs(dx * f.x + dz * f.z) - v.spec.half[2] * 0.6),
         la = Math.max(0, Math.abs(dx * f.z - dz * f.x) - v.spec.half[0]),
-        d = Math.hypot(al, la) + Math.abs(v.pos.y - this.player.pos.y) * 0.3;
+        // the car a mission is about wins over its neighbours
+        d = Math.hypot(al, la) + Math.abs(v.pos.y - this.player.pos.y) * 0.3 - (v === this.story.car ? 1.2 : 0);
       if (d < m && v.health > 0) {
         m = d;
         b = v;

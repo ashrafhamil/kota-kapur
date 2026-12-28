@@ -44,7 +44,7 @@ export const TYPES = {
       if (S.car && v !== S.car) return S.aim(S.car.pos, 3), 'Naik balik ' + S.car.name;
       S.aim(s.drive, s.r || 5.5);
       if (S.seats && !v) return 'Cari kereta';
-      if (G.wanted > 0 && !s.hot) return 'Hilangkan polis dulu';
+      if (G.wanted >= 1 && !s.hot) return 'Hilangkan polis dulu';
       if (!near(p.pos, s.drive, (s.r || 5.5) + 1.5)) return s.text;
       if (!s.hot && S.rides.some((q) => S.up(q) && near(q.pos, p.pos, 40))) return 'Ada lagi yang mengejar. Hilangkan dulu';
       return slow(v) ? S.next() : 'Berhenti kat sini';
@@ -269,7 +269,9 @@ export const TYPES = {
         ahead = ((p.pos.x - q.pos.x) * f.x + (p.pos.z - q.pos.z) * f.z) / (D || 1),
         noise = p.car ? Math.abs(p.car.speed) > 19 || G.I.k('KeyH') : 0;
       if (q.dead || !q.ai) return S.fail('Kau dah kacau rancangan');
-      q.ai.cruise = D > 75 ? 6.5 : 9.5;
+      // it only sets off once you are there to see it
+      if (D < 62 || S.t > 40) d.go = 1;
+      q.ai.cruise = !d.go ? 0 : D > 75 ? 6.5 : 9.5;
       q.health = Math.max(q.health, 60);
       S.aim(q.pos, 2.4);
       let k = -0.1;
@@ -279,12 +281,12 @@ export const TYPES = {
       if (q.health < (d.h0 ?? 100) - 4) k = 9;
       d.h0 = q.health;
       d.sus = clamp(d.sus + k * dt, 0, 1);
-      d.gone = D > 115 ? d.gone + dt : 0;
+      d.gone = D > 115 && d.go ? d.gone + dt : 0;
       G.hud.bar('Curiga', d.sus, d.sus > 0.6 ? '#ff5a4a' : '#ffd34d');
       if (d.sus > 0.55) S.f.seen = 1;
       if (d.sus >= 1) return S.fail('Dia perasan kau ekor dia');
       if (d.gone > 9) return S.fail('Kau hilang jejak dia');
-      if (near(q.pos, s.to, 38) || S.t > 200) {
+      if (near(q.pos, s.to, 38) || S.t > 240) {
         q.ai.cruise = 0;
         G.hud.bar(null);
         return S.next();
@@ -332,6 +334,14 @@ export const TYPES = {
       Object.assign(d, { k: 0, go: s.rivals ? 3.4 : 0, left: s.time ? s.time * S.ease : 0, R: [] });
       const v = G.player.car;
       if (v && s.rivals) S.face(v, city.route(v.pos, P[0]), first);
+      // fewer ordinary cars on the course
+      if (s.rivals || s.storm) {
+        S.max0 = G.traffic.max;
+        G.traffic.max = Math.round(S.max0 * 0.4);
+        for (const q of [...G.traffic.list]) if (q.driver === 'npc' && !q.keep && !q.siren && G.hidden(q.pos.x, q.pos.z)) G.traffic.clear(q.pos.x, q.pos.z, 0.5);
+      }
+      if (v?.spec.bike) v.mods = { eng: 0, tires: 0, ...v.mods, armor: 2 };
+      let n = 0;
       for (let i = 0; i < (s.rivals || 0); i++) {
         const k = lane(G.player.pos.x, G.player.pos.z),
           at = { k: 0, id: 'v' + i },
@@ -339,9 +349,12 @@ export const TYPES = {
           same = v ? back.fx * Math.sin(first) + back.fz * Math.cos(first) > 0 : true,
           arc = same || !k.arc.twin ? k.arc : k.arc.twin,
           s0 = same || !k.arc.twin ? k.s : k.arc.len - k.s,
-          q = city.lanePt(arc, Math.min(i % 2, arc.lanes - 1), s0);
-        G.traffic.clear(q.x + q.fx * (9 + i * 7), q.z + q.fz * (9 + i * 7), 4);
-        const r = G.traffic.spawn(s.with || 'coupe', arc, Math.min(i % 2, arc.lanes - 1), Math.min(arc.len - arc.t1 - 2, s0 + 12 + i * 11.5), { cop: 1, cruise: 0, target: along(P, at) });
+          // ahead of you while the road is long enough, otherwise behind
+          far = s0 + 12 + i * 11.5,
+          at0 = far < arc.len - arc.t1 - 2 ? far : Math.max(1, s0 - 12 - (n++) * 11.5),
+          q = city.lanePt(arc, Math.min(i % 2, arc.lanes - 1), at0);
+        G.traffic.clear(q.x, q.z, 11.5);
+        const r = G.traffic.spawn(s.with || 'coupe', arc, Math.min(i % 2, arc.lanes - 1), at0, { cop: 1, cruise: 0, target: along(P, at) });
         if (!r) continue;
         r.phys.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
         Object.assign(r, { keep: true, touched: true, foe: 1, race: at, name: s.names?.[i] || 'Lawan ' + (i + 1) });
@@ -383,6 +396,7 @@ export const TYPES = {
         d.k++;
         G.audio.blip(880);
         d.left += s.more || 0;
+        if (v) v.health = Math.min(100, v.health + 8);
         if (d.k >= P.length) {
           S.f.place = place;
           S.f.spare = d.left;
@@ -397,6 +411,10 @@ export const TYPES = {
         if (d.left <= 0) return S.fail('Masa habis');
       }
       return `${s.text} · titik ${d.k + 1} / ${P.length}${s.rivals ? ` · tempat ${place} / ${d.R.length + 1}` : ''}${s.time ? S.clockText(d.left) : ''}`;
+    },
+    leave(S) {
+      if (S.max0) S.G.traffic.max = S.max0;
+      S.max0 = 0;
     },
   },
 

@@ -311,7 +311,7 @@ export class Vehicle {
     for (const d of this.uC.dent.value) d.set(0, 0, 0, 0);
   }
   crash(dv) {
-    if (this.spec.bike && this.driver && dv > 6.5) this.G.thrown(this);
+    if (this.spec.bike && this.driver && dv > 6.5) this.G.thrown(this, null, dv);
     this.health = Math.max(0, this.health - (dv - 2) * 1.5 * (this.hero ? 0.8 : 1) * (1 - 0.22 * (this.mods?.armor || 0)));
     this.dirt = Math.min(1, (100 - this.health) / 90);
     const v = this.last || this.vel,
