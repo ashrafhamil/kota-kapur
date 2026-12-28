@@ -101,10 +101,11 @@ export class Missions {
   kopi() {
     const a = city.kerbFrom({ x: -20, z: 75 }, 260, 420),
       b = city.kerbFrom(a, 260, 420),
-      on = { careful: 'Kopi', time: 100, late: 'Kopi dah sejuk' };
+      // far trays stay warm longer, so the pace is the same wherever they go
+      on = (p, q) => ({ careful: 'Kopi', time: Math.round(25 + Math.hypot(q.x - p.x, q.z - p.z) * 0.32), late: 'Kopi dah sejuk' });
     return [
-      { drive: { x: a.x, z: a.z }, ...on, text: 'Hantar kopi ke pejabat pertama. Pusing perlahan' },
-      { drive: { x: b.x, z: b.z }, ...on, text: 'Dulang kedua, tempat kedua' },
+      { drive: { x: a.x, z: a.z }, ...on({ x: -20, z: 75 }, a), text: 'Hantar kopi ke pejabat pertama. Pusing perlahan' },
+      { drive: { x: b.x, z: b.z }, ...on(a, b), text: 'Dulang kedua, tempat kedua' },
     ];
   }
   foto() {
@@ -274,8 +275,12 @@ export class Missions {
     if (c.id === 'heat') {
       if (!c.hot && G.wanted >= 3) {
         c.hot = 1;
+        c.time = Math.max(c.time, 180);
         G.audio.blip(700);
       }
+      // trouble adds up while you are making it, and stays at three once you run
+      if (!c.hot) G.wanted = c.top = Math.max(c.top || 0, G.wanted);
+      else G.wanted = Math.min(G.wanted, 3);
       if (c.hot && G.wanted <= 0) return this.end(true);
       t = c.hot ? 'Hilangkan diri dari polis' : 'Buat kacau sampai kepanasan tiga';
     }
