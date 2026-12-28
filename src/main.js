@@ -168,11 +168,10 @@ class Game {
     };
     A.anims = { m: trim(am), f: trim(af) };
     A.people.Male_Adult_09 = prepChar(pl);
-    A.leaf = tex('leaf_broad.png', true);
-    A.palm = tex('leaf_palm.png', true);
+    A.leaf = tex('leaves.webp', true);
     prog(0.95, 'Membina Ipoh');
     await new Promise((f) => setTimeout(f, 30));
-    this.world = new World(this.scene, R, this.phys);
+    this.world = new World(this.scene, R, this.phys, this.q);
     await this.world.build(A);
     this.sky = new SkySystem(this.scene, r, this.q);
     if (QS.get('h')) this.sky.hour = +QS.get('h');

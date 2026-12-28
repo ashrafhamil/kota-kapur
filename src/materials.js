@@ -133,22 +133,29 @@ export function pavingMaterial() {
   });
 }
 // back lanes, yards and car parks, grass, and the land past the edge of the map
+// how green the open ground is, from layout.js
+const GM = { map: { value: null }, box: { value: new THREE.Vector4() } };
+export function setGreen(g, b) {
+  const t = new THREE.DataTexture(g.d, g.W, g.H, THREE.RedFormat);
+  t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
+  GM.map.value = t; GM.box.value.set(b.x0, b.z0, g.W * 2, g.H * 2);
+}
 export function yardMaterial(kind) {
-  const grass = kind === 'green' || kind === 'far';
+  const far = kind === 'far', all = kind === 'green' || far;
   return patch(new THREE.MeshStandardMaterial({ roughness: 0.95 }), {
     key: 'yard' + kind,
-    uniforms: { tI: { value: tex(grass ? 'leafy_grass_diff.webp' : 'concrete_pavement_diff.webp', true) }, tG: { value: tex('leafy_grass_diff.webp', true) } },
-    pars: 'uniform sampler2D tI,tG;',
-    map: `float m=vns(vWP.xz*.4),b=vns(vWP.xz*.05),f=vns(vWP.xz*2.6);
-    ${
-      grass
-        ? 'vec3 c=texture2D(tI,vWP.xz*.21).rgb*mix(vec3(.52,.74,.34),vec3(.80,.88,.46),b)*(.62+.5*texture2D(tI,vWP.xz*.033).g*2.); c=mix(c,vec3(.30,.22,.14)*(.7+.5*f),smoothstep(.74,.86,vns(vWP.xz*.13+9.))*.6);'
-        : `vec3 c=texture2D(tI,vWP.xz*.34).rgb*vec3(1.05,1.,.92)*${kind === 'lane' ? '.62' : '.80'}*(.70+.4*m); c*=1.-.3*smoothstep(.5,.75,b); ${
-            kind === 'yard' ? 'float g=smoothstep(.86,.95,vns(vWP.xz*.09+31.)+f*.12); c=mix(c,texture2D(tG,vWP.xz*.21).rgb*vec3(.55,.72,.36),g);' : ''
-          }`
-    }
-    diffuseColor.rgb=c*(1.-.3*uWet);`,
-    rough: grass ? '' : 'roughnessFactor=mix(.94,.4,uWet);',
+    uniforms: { tI: { value: tex('concrete_pavement_diff.webp', true) }, tG: { value: tex('leafy_grass_diff.webp', true) }, tGn: { value: tex('leafy_grass_nor.webp') }, uGM: GM.map, uGB: GM.box },
+    pars: 'uniform sampler2D tI,tG,tGn,uGM; uniform vec4 uGB; float gG;',
+    // grass: two scales of the scan so it does not repeat, dry and lush patches, worn earth; elsewhere old concrete
+    map: `float m=vns(vWP.xz*.4),b=vns(vWP.xz*.05),f=vns(vWP.xz*2.6); vec3 c;
+    ${kind === 'lane' ? 'gG=0.;' : all ? 'gG=1.;' : 'gG=smoothstep(.30,.62,texture2D(uGM,(vWP.xz-uGB.xy)/uGB.zw).r+(m-.5)*.45+(f-.5)*.2);'}
+    vec3 cc=texture2D(tI,vWP.xz*.34).rgb*vec3(1.05,1.,.92)*${kind === 'lane' ? '.62' : '.74'}*(.70+.4*m); cc*=1.-.3*smoothstep(.5,.75,b);
+    ${kind === 'lane' ? '' : `float gd=length(vWP-cameraPosition); vec3 g0=texture2D(tG,vWP.xz*.27).rgb,g1=texture2D(tG,vWP.zx*.061+.37).rgb; vec3 g=mix(g0,g1,.35+.4*smoothstep(12.,70.,gd));
+    float dr=vns(vWP.xz*.021+4.)*.6+vns(vWP.xz*.17+9.)*.4; g*=mix(vec3(.50,.74,.30),vec3(1.02,.95,.50),smoothstep(.35,.75,dr))*(.72+.5*vns(vWP.xz*.9))*1.05;
+    float ea=smoothstep(.70,.84,vns(vWP.xz*.11+19.)+f*.10)*.8; g=mix(g,vec3(.215,.150,.092)*(.65+.6*f),ea);`}
+    c=${kind === 'lane' ? 'cc' : 'mix(cc,g,gG)'}; diffuseColor.rgb=c*(1.-.3*uWet);`,
+    rough: 'roughnessFactor=mix(mix(.94,.4,uWet),.95,gG);',
+    normal: kind === 'lane' ? undefined : 'if(gG>.05){ vec3 tn=texture2D(tGn,vWP.xz*.27).xyz*2.-1.; tn.xy*=1.1*gG*smoothstep(45.,6.,length(vViewPosition)); normal=bumpN(normal,tn,-vViewPosition,vWP.xz); }',
   });
 }
 // ---------- walls: 10 PBR surfaces in texture arrays, layer comes from per-instance alpha ----------
@@ -367,7 +374,8 @@ export function signMaterial() {
   });
 }
 export function leafMaterial(map) {
-  const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.72 });
+  map.flipY = false; // laid out by Blender
+  const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.62, vertexColors: true });
   m.shadowSide = THREE.DoubleSide;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = U.time;
@@ -378,22 +386,34 @@ export function leafMaterial(map) {
       #ifdef USE_INSTANCING
       ip=instanceMatrix[3].xyz;
       #endif
-      float sw=sin(uTime*1.3+ip.x*.3+position.y*.4)*.5+sin(uTime*2.7+ip.z+position.x*1.3)*.25; transformed.xz+=sw*.012*position.y;`,
+      // the whole crown leans a little, the leaves at its edge flutter more
+      float wr=length(position.xz),sw=sin(uTime*1.1+ip.x*.11+ip.z*.07)*.6+sin(uTime*2.3+ip.z*.3+position.x*.7)*.3; transformed.xz+=vec2(sw,sw*.6)*.0085*position.y; transformed.y+=sin(uTime*3.1+position.x*2.1+position.z*1.7+ip.x)*.010*min(wr,4.);`,
     );
-    // keep card normals facing outwards on both sides, add light bleeding through the canopy
+    // Cards face outwards on both sides. Thin leaves glow when the sun is behind them, and only where the sun reaches.
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb*=vec3(.92,.90,.80);')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 tx=vMapUv*vec2(textureSize(map,0)); float ml=.5*log2(max(dot(dFdx(tx),dFdx(tx)),dot(dFdy(tx),dFdy(tx)))); diffuseColor.a*=1.+max(0.,ml)*.22; }')
       .replace(
-        '#include <lights_fragment_end>',
-        `#include <lights_fragment_end>
-      #if NUM_DIR_LIGHTS > 0
-      reflectedLight.directDiffuse+=diffuseColor.rgb*directionalLights[0].color*.10*(.4+.6*pow(max(0.,dot(-normalize(vViewPosition),directionalLights[0].direction)),3.));
-      #endif`,
+        '#include <lights_physical_pars_fragment>',
+        `#include <lights_physical_pars_fragment>
+      void RE_Direct_Leaf(const in IncidentLight directLight,const in vec3 geometryPosition,const in vec3 geometryNormal,const in vec3 geometryViewDir,const in vec3 geometryClearcoatNormal,const in PhysicalMaterial material,inout ReflectedLight reflectedLight){
+        RE_Direct_Physical(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
+        float th=.30*saturate(.35-dot(geometryNormal,directLight.direction))+.55*pow(saturate(dot(-geometryViewDir,directLight.direction)),5.);
+        reflectedLight.directDiffuse+=directLight.color*material.diffuseContribution*vec3(1.05,1.15,.45)*th*RECIPROCAL_PI;
+      }
+      #undef RE_Direct
+      #define RE_Direct RE_Direct_Leaf`,
       );
   };
-  m.customProgramCacheKey = () => 'leaf';
+  m.customProgramCacheKey = () => 'leaf2';
   return m;
+}
+export function barkMaterial() {
+  return patch(new THREE.MeshStandardMaterial({ roughness: 0.95, vertexColors: true }), {
+    key: 'bark', uv: true, uniforms: { tB: { value: tex('bark.webp', true) } }, pars: 'uniform sampler2D tB;',
+    map: 'vec3 bk=texture2D(tB,vU).rgb; diffuseColor.rgb=bk*1.9; float ms=vns(vWP.xz*2.+vWP.y*1.3);',
+    end: 'outgoingLight*=mix(vec3(1.),vec3(.72,.86,.55),smoothstep(.5,.8,ms)*.7);',
+  });
 }
 export function waterMaterial() {
   return patch(new THREE.MeshStandardMaterial({ color: 0x4a4a2c, roughness: 0.1, transparent: true, opacity: 0.94 }), {
