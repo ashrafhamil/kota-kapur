@@ -33,7 +33,18 @@ class Batch {
     return e;
   }
   build(scene) {
-    const n = this.geos.map(() => 0);
+    const n = this.geos.map(() => 0),
+      cells = new Map();
+    // squares of 48 m, so most of the city is skipped without looking at each copy
+    for (const e of this.inst) {
+      const k = Math.floor(e.x / 48) * 4096 + Math.floor(e.z / 48);
+      (cells.get(k) || cells.set(k, []).get(k)).push(e);
+    }
+    this.cells = [...cells.values()].map((l) => {
+      const x = (Math.floor(l[0].x / 48) + 0.5) * 48, z = (Math.floor(l[0].z / 48) + 0.5) * 48;
+      return { l, x, z, y: l.reduce((a, e) => a + e.c.y, 0) / l.length, r: Math.max(...l.map((e) => Math.hypot(e.c.x - x, e.c.z - z) + e.r)), maxD: Math.max(...l.map((e) => e.maxD)) };
+    });
+    for (const c of this.cells) c.r += Math.max(...c.l.map((e) => Math.abs(e.c.y - c.y)));
     for (const e of this.inst) {
       n[e.hi]++;
       if (e.lo != null && e.lo !== e.hi) n[e.lo]++;
@@ -58,36 +69,48 @@ class Batch {
     for (const m of this.ims) m.count = 0;
     const cx = cam.x,
       cz = cam.z;
-    for (const e of this.inst) {
-      if (e.dead) continue;
-      const d = Math.hypot(e.x - cx, e.z - cz);
-      const far = d > e.farD;
-      if (d > e.maxD || (far && e.far == null)) continue;
-      const c = e.c,
-        r = e.r + 5;
-      let vis = this.shadow && d < shR + e.r;
-      if (!vis) {
-        vis = true;
-        for (const p of planes)
-          if (p.normal.x * c.x + p.normal.y * c.y + p.normal.z * c.z + p.constant < -r) {
-            vis = false;
-            break;
-          }
+    for (const q of this.cells) {
+      const D = Math.hypot(q.x - cx, q.z - cz);
+      if (D - 34 > q.maxD) continue;
+      // 1: every copy is inside the view, 0: some may be, and squares wholly outside it are left out
+      let all = 1;
+      for (const p of planes) {
+        const h = p.normal.x * q.x + p.normal.y * q.y + p.normal.z * q.z + p.constant;
+        if (h < -q.r - 5) { all = -1; break; }
+        if (h < q.r) all = 0;
       }
-      if (!vis) continue;
-      const m = this.ims[far ? e.far : d < e.lodD ? e.hi : (e.lo ?? e.hi)],
-        i = m.count++;
-      if (far) {
-        const M = m.instanceMatrix.array, j = i * 16, E = e.m.elements, q = E[5], k = q / (d || 1), S = (cx - e.x) * k, C = (cz - e.z) * k;
-        M[j] = C; M[j + 1] = 0; M[j + 2] = -S; M[j + 3] = 0; M[j + 4] = 0; M[j + 5] = q; M[j + 6] = 0; M[j + 7] = 0;
-        M[j + 8] = S; M[j + 9] = 0; M[j + 10] = C; M[j + 11] = 0; M[j + 12] = E[12]; M[j + 13] = E[13]; M[j + 14] = E[14]; M[j + 15] = 1;
-      } else m.instanceMatrix.array.set(e.m.elements, i * 16);
-      if (e.col) {
-        const k = m.instanceColor.array,
-          q = i * 3;
-        k[q] = e.col.x;
-        k[q + 1] = e.col.y;
-        k[q + 2] = e.col.z;
+      if (all < 0 && !(this.shadow && D < shR + q.r)) continue;
+      for (const e of q.l) {
+        if (e.dead) continue;
+        const d = Math.hypot(e.x - cx, e.z - cz);
+        const far = d > e.farD;
+        if (d > e.maxD || (far && e.far == null)) continue;
+        const c = e.c,
+          r = e.r + 5;
+        let vis = all > 0 || (this.shadow && d < shR + e.r);
+        if (!vis) {
+          vis = true;
+          for (const p of planes)
+            if (p.normal.x * c.x + p.normal.y * c.y + p.normal.z * c.z + p.constant < -r) {
+              vis = false;
+              break;
+            }
+        }
+        if (!vis) continue;
+        const m = this.ims[far ? e.far : d < e.lodD ? e.hi : (e.lo ?? e.hi)],
+          i = m.count++;
+        if (far) {
+          const M = m.instanceMatrix.array, j = i * 16, E = e.m.elements, q = E[5], k = q / (d || 1), S = (cx - e.x) * k, C = (cz - e.z) * k;
+          M[j] = C; M[j + 1] = 0; M[j + 2] = -S; M[j + 3] = 0; M[j + 4] = 0; M[j + 5] = q; M[j + 6] = 0; M[j + 7] = 0;
+          M[j + 8] = S; M[j + 9] = 0; M[j + 10] = C; M[j + 11] = 0; M[j + 12] = E[12]; M[j + 13] = E[13]; M[j + 14] = E[14]; M[j + 15] = 1;
+        } else m.instanceMatrix.array.set(e.m.elements, i * 16);
+        if (e.col) {
+          const k = m.instanceColor.array,
+            q = i * 3;
+          k[q] = e.col.x;
+          k[q + 1] = e.col.y;
+          k[q + 2] = e.col.z;
+        }
       }
     }
     for (const m of this.ims) {
@@ -347,7 +370,7 @@ export class World {
       this.addKnock({ ...l, y: CURB, r: 0.3, m: 120, hy: 3.6, min: 11, batch: [[PB, a], [BB, b]], geoM: () => loose('lamp'), col: this.fixed(F.cylinder(3.5, 0.14).setTranslation(l.x, 3.6, l.z)), kind: 'lamp' });
     }
     // [weight, radius, half height, seen from, half size of what you bump into]
-    const KIND = { bin: [12, 0.36, 0.5, 130], binsteel: [30, 0.45, 0.5, 130], hydrant: [40, 0.3, 0.4, 110], bollard: [40, 0.12, 0.45, 100], cone: [3, 0.2, 0.35, 110], planter: [160, 0.7, 0.3, 140, [0.75, 0.28, 0.3]], utilbox: [90, 0.55, 0.6, 150, [0.5, 0.6, 0.2]], newsstand: [30, 0.6, 0.8, 110, [0.6, 0.8, 0.3]], shrine: [40, 0.35, 0.65, 100, [0.3, 0.6, 0.25]], table: [14, 0.45, 0.38, 80, [0.3, 0.37, 0.3]], stool: [1.5, 0.17, 0.22, 60], stall0: [90, 1, 1, 170, [0.95, 0.5, 0.42]], stall1: [80, 0.9, 1, 170, [0.8, 0.5, 0.4]], crates: [12, 0.5, 0.45, 90, [0.4, 0.4, 0.3]], gas: [15, 0.17, 0.33, 70], kapcai: [95, 0.45, 0.5, 130, [0.22, 0.5, 0.85]], bicycle: [14, 0.4, 0.5, 100] };
+    const KIND = { bin: [12, 0.36, 0.5, 130], binsteel: [30, 0.45, 0.5, 130], hydrant: [40, 0.3, 0.4, 110], bollard: [40, 0.12, 0.45, 100], cone: [3, 0.2, 0.35, 110], planter: [160, 0.7, 0.3, 140, [0.75, 0.28, 0.3]], utilbox: [90, 0.55, 0.6, 150, [0.5, 0.6, 0.2]], newsstand: [30, 0.6, 0.8, 110, [0.6, 0.8, 0.3]], shrine: [40, 0.35, 0.65, 100, [0.3, 0.6, 0.25]], table: [14, 0.45, 0.38, 80, [0.3, 0.37, 0.3]], stool: [1.5, 0.17, 0.22, 60], stall0: [90, 1, 1, 170, [0.95, 0.5, 0.42]], stall1: [80, 0.9, 1, 170, [0.8, 0.5, 0.4]], crates: [12, 0.5, 0.45, 90, [0.4, 0.4, 0.3]], gas: [15, 0.17, 0.33, 70], kapcai: [95, 0.45, 0.5, 95, [0.22, 0.5, 0.85]], bicycle: [14, 0.4, 0.5, 100] };
     for (const p of L.props) {
       const y = p.y ?? CURB;
       if (S[p.n]) {
@@ -495,7 +518,18 @@ export class World {
     const h = new THREE.Path(); h.moveTo(x0 - cx, z0 - cz); h.lineTo(x0 - cx, z1 - cz); h.lineTo(x1 - cx, z1 - cz); h.lineTo(x1 - cx, z0 - cz); s.holes.push(h);
     this.mesh(new THREE.ShapeGeometry(s).rotateX(Math.PI / 2).scale(1, 1, 1), M.yardMaterial('far')).position.set(cx, CURB - 0.02, cz);
     const H = hills(), G = this.G, N = ['rain0', 'rain1', 'angsana0', 'angsana1', 'flame0', 'coco0', 'royal0', 'banana0'];
-    for (const [x, z] of suburbs(this.scene, H)) { const n = N[Math.floor(r() * r() * 8)], f = G[n].leaf[2], q = 0.62 + r() * 0.42, w = (r() - 0.5) * 0.2; this.B.leaf.add(f, null, mtx(x, CURB - 0.1, z, 0, 0.8 + r() * 0.5), new V3(q * (1 + w), q, q * (1 - w)), 0, 1e9, f, 0); }
+    // trees out there never move or change shape: crossed pictures, one mesh per slice of the horizon
+    const cut = new Map(), pair = {};
+    for (const [x, z] of suburbs(this.scene, H)) {
+      const n = N[Math.floor(r() * r() * 8)], k = n + Math.floor((Math.atan2(z - cz, x - cx) + Math.PI) / 1.05);
+      (cut.get(k) || cut.set(k, { n, l: [] }).get(k)).l.push([x, z]);
+    }
+    for (const { n, l } of cut.values()) {
+      const f = this.B.leaf.geos[G[n].leaf[2]], g = (pair[n] ||= mergeGeometries([f, f.clone().rotateY(Math.PI / 2)])), m = new THREE.InstancedMesh(g, this.B.leaf.mat, l.length), c = new THREE.Color();
+      l.forEach(([x, z], i) => { const q = 0.62 + r() * 0.42, w = (r() - 0.5) * 0.2; m.setMatrixAt(i, mtx(x, CURB - 0.1, z, r() * 6.3, 0.8 + r() * 0.5)); m.setColorAt(i, c.setRGB(q * (1 + w), q, q * (1 - w))); });
+      m.computeBoundingSphere();
+      this.scene.add(m);
+    }
     const K = new Batch(karstMaterial(), false), id = {};
     (await loadModel('assets/city/karst.glb')).scene.traverse((o) => { if (o.isMesh) { const g = norm(o.geometry); g.deleteAttribute('color'); id[o.name] = K.geo(g); } });
     for (const q of H) K.add(id[`karst${q.n}_hi`], id[`karst${q.n}_lo`], mtx(q.x, -3, q.z, q.yaw, q.s), null, 1500 * this.dk);
