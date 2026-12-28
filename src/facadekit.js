@@ -43,7 +43,7 @@ export function facadeMaterial() {
         return textureLod(tRooms,(vec2(mod(ix,4.),3.-floor(ix*.25))+q)*.25,clamp(log2(length(vWP-cameraPosition)*.12),0.,4.)).rgb; }`,
     map: `{ int ly=int(vX.x*255.+.5); float id=floor(vX.w*255.+.5),night=vX.z*uNight; vec3 n0=normalize(vWN),tint=vC.rgb*vC.rgb,col=tint,V=normalize(vWP-cameraPosition),wt=normalize(cross(vec3(0.,1.,0.),n0)+vec3(1e-4,0.,0.));
       vec2 W=abs(n0.y)>.6?vWP.xz:vec2(dot(vWP,wt),vWP.y); gU=(ly<2||ly==8)?W/(ly==1?3.2:ly==8?3.:2.6):vU; vec2 gx=dFdx(gU),gy=dFdy(gU); vec3 st=texture(aF,vec3(W.x*.31,W.y*.17,17.)).rgb;
-      if(ly<18){ vec3 c=textureGrad(aF,vec3(gU,float(ly)),gx,gy).rgb,m=textureGrad(aN,vec3(gU,float(ly)),gx,gy).rgb; col*=c; gR=mix(.45,1.,m.b); gT=vec3(m.xy*2.-1.,0.); if(ly==4) gM=.35;
+      if(ly<18){ vec3 c=textureGrad(aF,vec3(gU,float(ly)),gx,gy).rgb,m=distance(vWP,cameraPosition)<72.?textureGrad(aN,vec3(gU,float(ly)),gx,gy).rgb:vec3(.5,.5,.8); col*=c; gR=mix(.45,1.,m.b); gT=vec3(m.xy*2.-1.,0.); if(ly==4) gM=.35;
         // mould and rain marks: heaviest where the building says so
         float g=vC.a,dr=st.r*.75+(st.g-.5)*.55+st.b*.55; col*=mix(vec3(1.),vec3(.40,.385,.335),smoothstep(.95-g,1.65-g,dr)*.85); col*=.84+.16*st.b; }
       else if(ly==18){ col*=.92+.12*st.b; gR=.5; }

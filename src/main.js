@@ -174,7 +174,7 @@ class Game {
     await new Promise((f) => setTimeout(f, 30));
     this.world = new World(this.scene, R, this.phys);
     // how far out buildings get real depth, and small details
-    [this.world.shellR, this.world.detailR] = { low: [60, 30], medium: [95, 50] }[qn] || [140, 85];
+    [this.world.shellR, this.world.detailR] = { low: [45, 22], medium: [70, 36] }[qn] || [140, 85];
     await this.world.build(A);
     this.sky = new SkySystem(this.scene, r, this.q);
     if (QS.get('h')) this.sky.hour = +QS.get('h');
