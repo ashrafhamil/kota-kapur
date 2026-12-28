@@ -34,6 +34,17 @@ export function drop(S, type, x, z, yaw, o = {}) {
   G.traffic.list.push(v);
   return v;
 }
+// a car with a driver at a place in the lane, or a little further along when somebody is standing there
+function join(G, type, k, ai) {
+  for (const o of [0, 13, -13, 26, -26, 39, -39]) {
+    const s = clamp(k.s + o, k.arc.t0 + 1, Math.max(k.arc.t0 + 2, k.arc.len - k.arc.t1 - 2)),
+      c = k.arc.path.at(s);
+    G.traffic.clear(c.x, c.z, 13);
+    const v = G.traffic.spawn(type, k.arc, 0, s, ai);
+    if (v) return v;
+  }
+  return null;
+}
 export const TYPES = {
   // ----- moving about -----
   drive: {
@@ -206,8 +217,7 @@ export const TYPES = {
       if (!v) {
         const at = s.at || { x: G.player.pos.x, z: G.player.pos.z },
           k = lane(at.x, at.z, s.at ? 0 : -70);
-        G.traffic.clear(k.arc.path.at(k.s).x, k.arc.path.at(k.s).z);
-        S.prey = G.traffic.spawn(s.chase, k.arc, 0, k.s, { cruise: 0 }) || G.traffic.randomSpawn(60, 190, s.chase, { cruise: 0 });
+        S.prey = join(G, s.chase, k, { cruise: 0 }) || G.traffic.randomSpawn(60, 190, s.chase, { cruise: 0 });
       }
       if (!S.prey) return S.fail('Dia dah hilang');
       const q = S.prey;
@@ -251,9 +261,7 @@ export const TYPES = {
   tail: {
     enter(S, s, G) {
       const k = lane(s.at.x, s.at.z);
-      const c = k.arc.path.at(k.s);
-      G.traffic.clear(c.x, c.z, 9);
-      S.prey = G.traffic.spawn(s.tail, k.arc, 0, k.s, { cruise: 9, target: () => ({ x: s.to.x, z: s.to.z, k: 't' }) });
+      S.prey = join(G, s.tail, k, { cruise: 9, target: () => ({ x: s.to.x, z: s.to.z, k: 't' }) });
       if (!S.prey) return S.fail('Kereta tu dah pergi');
       Object.assign(S.prey, { keep: true, foe: 1, touched: true });
       S.prey.paint.setHex(s.paint ?? 0x20242a);
@@ -296,10 +304,8 @@ export const TYPES = {
   },
   escort: {
     enter(S, s, G) {
-      const k = lane(s.at.x, s.at.z),
-        c = k.arc.path.at(k.s);
-      G.traffic.clear(c.x, c.z, 9);
-      const v = (S.buddy = G.traffic.spawn(s.escort, k.arc, 0, k.s, { cruise: 0, panic: true, target: () => ({ x: s.to.x, z: s.to.z, k: 'b' }) }));
+      const k = lane(s.at.x, s.at.z);
+      const v = (S.buddy = join(G, s.escort, k, { cruise: 0, panic: true, target: () => ({ x: s.to.x, z: s.to.z, k: 'b' }) }));
       if (!v) return S.fail('Lori tak dapat jalan');
       Object.assign(v, { keep: true, touched: true, foe: 1, name: s.name || v.name });
       if (s.paint !== undefined) v.paint.setHex(s.paint);

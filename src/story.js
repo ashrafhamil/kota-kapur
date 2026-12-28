@@ -503,7 +503,7 @@ export class Story {
     }
     for (const [id, x, z, yaw] of s.show || []) this.person(id, x, z, yaw);
     for (const id of s.pax || []) if (!this.pax.some((q) => q.id === id)) this.board(id);
-    if (s.leftover !== 1) for (const h of this.foes) if (h.hp > 0) h.gone = true;
+    if (s.leftover !== 1) for (const h of this.foes) h.hp > 0 ? (h.gone = true) : (h.foe = 0);
     this.foes = [];
     if (s.cp || last?.scene) this.mark();
     this.talk = s.talk ? s.talk.map((l) => [...l]) : null;
@@ -515,7 +515,7 @@ export class Story {
 
   // whoever was still after you gives up
   settle() {
-    for (const h of this.foes) if (h.hp > 0) h.gone = true;
+    for (const h of this.foes) h.hp > 0 ? (h.gone = true) : (h.foe = 0);
     for (const v of this.rides) if (!v.dead) Object.assign(v, { ai: null, driver: v.driver === 'player' ? 'player' : null, keep: false, foe: 0, touched: true });
     this.foes = [];
     this.rides = [];
