@@ -780,7 +780,7 @@ export class Traffic {
       const T = mix(w.b, (w.b * 1e4) % 1);
       const v = new Vehicle(this.G, T, w.x, 0.05, w.z, w.yaw, {
         parked: w.key,
-        paint: SPECS[T].hero ? HERO[Math.floor(w.b * 1e5) % HERO.length] : PAINTS[Math.floor(w.b * 1e5) % PAINTS.length],
+        paint: SPECS[T]?.hero ? HERO[Math.floor(w.b * 1e5) % HERO.length] : PAINTS[Math.floor(w.b * 1e5) % PAINTS.length],
       });
       this.pk.set(w.key, v);
       this.list.push(v);
