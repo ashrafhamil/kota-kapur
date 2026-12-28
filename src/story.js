@@ -872,6 +872,12 @@ export class Story {
         }
         continue;
       }
+      // pressed together: keep your foot down and grind them to scrap
+      if (p.car && D < 5.2 && Math.abs(p.car.ctl.t) > 0.4) {
+        v.health = Math.max(0, v.health - 9 * dt);
+        v.dirt = (100 - v.health) / 90;
+        if (Math.random() < dt * 9) G.puff((v.pos.x + p.car.pos.x) / 2, v.pos.y + 0.3, (v.pos.z + p.car.pos.z) / 2, { c: [6, 3.6, 1], a: 0.9, s: 0.07, gr: 0, life: 0.4, sp: 6, vy: 2.5, g: 10 });
+      }
       // hopelessly behind: another one takes over
       v.far = D > 150 ? (v.far || 0) + dt : 0;
       if (v.far > 5) {

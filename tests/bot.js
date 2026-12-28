@@ -467,7 +467,7 @@
       } else if (S.scene.age > 0.6) press('KeyE');
       return;
     }
-    if (!M.cur) return;
+    if (!M.cur) return B.idle?.(); // what to do outside missions, set by the test
     if (B.kind !== S.s && M.cur.run) ((B.kind = S.s), B.stop(), (B.lk = undefined), (B.path = B.foot = B.free = null), B.log.push(S.kind));
     if (M.cur.run) DO[S.kind](S, S.s);
     else old[M.cur.id]?.(M.cur);
@@ -532,7 +532,7 @@
       end(win, why);
       left ||= B.left();
     };
-    start();
+    await start();
     let r = '';
     for (let n = 0; n < tries; n++) {
       r = await B.play(max, () => !g.missions.cur && !g.over);
@@ -545,7 +545,7 @@
       B.stop();
       B.kind = null;
       if (g.story.stuck) press('KeyE');
-      else start();
+      else await start();
       B.carT = 0;
     }
     g.missions.end = end;

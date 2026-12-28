@@ -121,7 +121,7 @@ export class Missions {
   gang() {
     return [
       { take: 'offroad', name: 'Pacuan pinjam', ...this.kerbOf('gang'), paint: 0x28583f, text: 'Naik pacuan empat roda' },
-      { wreck: 1, hunt: { total: 5, n: 2, every: 4, wait: 1.5 }, text: 'Langgar kereta Rimau sampai rosak' },
+      { wreck: 1, hunt: { total: 5, n: 2, every: 5, wait: 1.5, hp: 50 }, text: 'Langgar dan himpit kereta Rimau sampai rosak' },
     ];
   }
   kerbOf(id) {
