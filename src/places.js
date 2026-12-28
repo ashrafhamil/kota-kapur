@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { loadModel } from './assets.js';
 import { CURB } from './city.js';
 import { Human, PEDS } from './people.js';
-import { KITS } from './rooms.js';
 const V3 = THREE.Vector3;
 
 export class Places {
@@ -64,23 +63,26 @@ export class Places {
     G.camYaw = p.yaw;
     G.audio.door();
   }
-  // painted rooms come from files, the small shops are built here
+  // rooms with their light baked in by tools/blender/interiors.py
   async model(kind) {
-    if (KITS[kind]) return KITS[kind]();
     const u = 'assets/rooms/room_' + kind,
-      [gl, info, map] = await Promise.all([
+      [gl, info] = await Promise.all([
         loadModel(u + '.glb'),
         fetch(u + '.json').then((r) => {
           if (!r.ok) throw Error('room ' + r.status);
           return r.json();
         }),
-        new THREE.TextureLoader().loadAsync(u + '.jpg'),
-      ]);
-    map.flipY = false;
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 6;
+      ]),
+      // the light is in a picture, or for the small shops in the colours of the mesh itself
+      map = info.light === 'vertex' ? null : await new THREE.TextureLoader().loadAsync(u + '.jpg');
+    if (map) {
+      map.flipY = false;
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 6;
+    }
     gl.scene.traverse((o) => {
-      if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ map, fog: false, side: THREE.DoubleSide });
+      if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ map, vertexColors: !map, fog: false, side: THREE.DoubleSide });
+      if (!map && o.isMesh) o.material.onBeforeCompile = (q) => (q.fragmentShader = q.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb*=vColor.rgb*vColor.rgb;'));
     });
     return { scene: gl.scene, info };
   }
@@ -108,6 +110,7 @@ export class Places {
         arms: { use: [0, -5.8], staff: [0, -7.4, 'Male_Adult_05'] },
         kedai: { use: [1.2, -5.5], staff: [0.2, -7.3, 'Male_Adult_01'] },
         emas: { use: [1.2, -5.5], staff: [0.2, -7.3, 'Business_Female_01'] },
+        ubat: { use: [1.2, -5.5], staff: [0.2, -7.3, 'Female_Adult_05'] },
         bar: {
           use: [2.1, -7.2],
           staff: [0.6, -9.35, 'Male_Adult_01'],

@@ -12,7 +12,7 @@ const SHOPS = [
   { id: 'emas', name: 'Kedai Emas Delima', c: '#ffd75e', near: [330, -60], room: 'emas', till: [2500, 5000], heat: 3 },
   { id: 'gadai', name: 'Pajak Gadai Maju', c: '#ffd75e', near: [-120, 250], room: 'emas', till: [1200, 2600], heat: 2.4 },
   { id: 'jam', name: 'Kedai Jam Waktu', c: '#8fe3a0', near: [420, 90], room: 'emas', till: [900, 2000], heat: 2.2 },
-  { id: 'farmasi', name: 'Farmasi Sihat Selalu', c: '#8fe3a0', near: [250, 60], room: 'kedai', till: [300, 700] },
+  { id: 'farmasi', name: 'Farmasi Sihat Selalu', c: '#8fe3a0', near: [250, 60], room: 'ubat', till: [300, 700] },
 ];
 export let shops = [];
 export function placeShops() {
