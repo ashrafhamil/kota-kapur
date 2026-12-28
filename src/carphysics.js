@@ -147,7 +147,7 @@ export class CarBody {
     // chassis origin sits at wheel-hub height; ground clearance is handled by suspension
     this.body = world.createRigidBody(
       R.RigidBodyDesc.dynamic()
-        // a little above the road: a body that starts exactly at rest is never moved again by the physics engine
+        // a little above the road, so the wheels settle from above
         .setTranslation(x, y + w.rad + 0.2, z)
         .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
         .setLinearDamping(0.03)
@@ -210,6 +210,13 @@ export class CarBody {
   }
   // throttle -1..1 (negative = brake, then reverse), steer -1..1 (+ = left), handbrake bool
   update(dt, throttle, steer, hand, boost = 1) {
+    // on its first ticks the off-roader's suspension can return NaN speeds, and the engine then switches the body off for good
+    if (!this.body.isEnabled()) {
+      this.woken = (this.woken || 0) + 1;
+      this.body.setEnabled(true);
+      this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    }
     const s = this.spec,
       v = this.v,
       b = this.body,
