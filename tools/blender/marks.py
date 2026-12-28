@@ -167,7 +167,8 @@ def station(m):
         if m.hi: m.column(sin(a) * 4.95, cy + cos(a) * 4.95, C + 2.55, 2.55, .15, 'thin', 8)
     m.dome(0, cy, C + 6.3, 4.72, 'point', 48, lobes=24, deep=.022, fin=False)
     m.chhatri(0, cy, C + 6.3 + 5.55, .62, 1.0, 6)
-    m.sign(0, 0, W - .12, F + .64, 7.4, .46)
+    m.box(-3.9, 3.9, W - .38, W + .1, F + .4, F + 1.17, bev=.03)
+    m.sign(0, 0, W - .14, F + 1.19, 7.4, .46)
     # hall doors behind the porch, and the roofs
     with m.use(glow=.9):
         m.wall(-5.9, 5.9, .03, W - .3, -4.2, [(-3.6, 1.2, .03, 2.7, 'arch'), (0, 1.35, .03, 2.7, 'arch'), (3.6, 1.2, .03, 2.7, 'arch')], .3)

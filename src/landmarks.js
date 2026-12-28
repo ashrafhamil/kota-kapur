@@ -46,7 +46,7 @@ function markMaterial(t, scale, off) {
       else {
         totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.70,.40)*gl*uNight*1.15*(.35+.65*ao);
         // floodlights on the ground, one every six metres, and softer ones up on the roof for domes and towers
-        if((ty<.5||ty>5.5||is(2.))&&!is(8.)&&!is(11.)&&gl<.05){ float h=vL.y,s=al.x>al.z?vL.z:vL.x; float ds=(fract(s/6.)-.5)*6.,w=.7+h*.34; float cone=exp(-ds*ds/(w*w))*exp(-max(0.,h-2.)*.085)*smoothstep(-.4,1.2,h); float roof=smoothstep(11.,14.,h)*(.30+.45*clamp(.55-normalize(vLN).y,0.,1.)); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.74,.45)*uNight*(cone*.72*(1.-al.y*.7)+.08+roof*.85)*(.35+.65*ao); }
+        if(uNight>.01&&(ty<.5||ty>5.5||is(2.))&&!is(8.)&&!is(11.)&&gl<.05){ float h=vL.y,s=al.x>al.z?vL.z:vL.x; float ds=(fract(s/6.)-.5)*6.,w=.7+h*.34; float cone=exp(-ds*ds/(w*w))*exp(-max(0.,h-2.)*.085)*smoothstep(-.4,1.2,h); float roof=smoothstep(11.,14.,h)*(.30+.45*clamp(.55-normalize(vLN).y,0.,1.)); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.74,.45)*uNight*(cone*.72*(1.-al.y*.7)+.08+roof*.85)*(.35+.65*ao); }
       } }`,
   });
   const o = m.onBeforeCompile;
