@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { city, CURB, WATER, BED, rng } from './city.js';
 import * as M from './materials.js';
 import { Mesher, building, facadeMaterial, signMaterial } from './facades.js';
+import { Landmarks } from './landmarks.js';
 const V3 = THREE.Vector3,
   _m = new THREE.Matrix4(),
   UP = new V3(0, 1, 0);
@@ -115,7 +116,6 @@ const norm = (g) => {
   o.setIndex(g.index);
   return o;
 };
-const STATION = { x: -567, z: -72, yaw: 1.16 };
 const CH = 160; // size of one square of merged city geometry
 export class World {
   constructor(scene, R, phys) {
@@ -132,6 +132,7 @@ export class World {
     return o;
   }
   async build(A) {
+    this.marks = new Landmarks(this);
     this.placeLamps();
     this.surfaces();
     this.banks();
@@ -139,7 +140,7 @@ export class World {
     this.town();
     this.props(A);
     this.nature(A);
-    this.landmarks();
+    this.marks.build();
     this.beyond();
     for (const b of this.batches) b.build(this.scene);
   }
@@ -200,10 +201,12 @@ export class World {
         const s = k / n, t = (k + 1) / n, A = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s], B = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], c = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
         if (side(c, nx, nz, 1.2) !== 3 || Math.abs(c[0] - city.box.x0) < 1 || Math.abs(c[0] - city.box.x1) < 1 || Math.abs(c[1] - city.box.z0) < 1 || Math.abs(c[1] - city.box.z1) < 1) continue;
         const l = L / n, yaw = Math.atan2(nx, nz);
-        wall.quad([B[0], BED, B[1]], [A[0], BED, A[1]], [A[0], CURB, A[1]], [B[0], CURB, B[1]], [nx, 0, nz], l / 3, 2, 18, W);
-        wall.box(c[0] - nx * 0.14, CURB, c[1] - nz * 0.14, l / 2 + 0.03, 0.12, CURB + 0.5, [nx, nz], 18, [1.15, 1.13, 1.08]);
-        wall.box(c[0] - nx * 0.14, CURB + 0.86, c[1] - nz * 0.14, l / 2 + 0.03, 0.05, CURB + 0.96, [nx, nz], 18, [0.35, 0.5, 0.45]);
-        wall.box(A[0] - nx * 0.14, CURB, A[1] - nz * 0.14, 0.09, 0.09, CURB + 1.02, [nx, nz], 18, [0.35, 0.5, 0.45]);
+        if (!this.marks.span(c[0], c[1])) {
+          wall.quad([B[0], BED, B[1]], [A[0], BED, A[1]], [A[0], CURB, A[1]], [B[0], CURB, B[1]], [nx, 0, nz], l / 3, 2, 18, W);
+          wall.box(c[0] - nx * 0.14, CURB, c[1] - nz * 0.14, l / 2 + 0.03, 0.12, CURB + 0.5, [nx, nz], 18, [1.15, 1.13, 1.08]);
+          wall.box(c[0] - nx * 0.14, CURB + 0.86, c[1] - nz * 0.14, l / 2 + 0.03, 0.05, CURB + 0.96, [nx, nz], 18, [0.35, 0.5, 0.45]);
+          wall.box(A[0] - nx * 0.14, CURB, A[1] - nz * 0.14, 0.09, 0.09, CURB + 1.02, [nx, nz], 18, [0.35, 0.5, 0.45]);
+        }
         this.fixed(this.R.ColliderDesc.cuboid(l / 2, 3.6, 0.14).setTranslation(c[0] - nx * 0.14, CURB + 1.05 - 3.6, c[1] - nz * 0.14).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }));
       }
     };
@@ -263,7 +266,7 @@ export class World {
     const C = new Map(), key = (b) => Math.floor(b.p[0][0] / CH) + ',' + Math.floor(b.p[0][1] / CH), sm = signMaterial(), tri = { p: [], i: [] };
     const front = (x, z) => { const q = city.nearest(x, z, 40); return q ? q.d - q.e.w / 2 : 1e9; };
     for (const b of city.buildings) {
-      if (b.p.every((q) => Math.hypot(q[0] - STATION.x, q[1] - STATION.z) < 75)) continue; // built separately in landmarks()
+      if (this.marks.own.has(b)) continue; // built separately in landmarks.js
       const k = key(b), c = C.get(k) || C.set(k, { m: new Mesher(), s: new Mesher() }).get(k), r = building(b, c.m, c.s, front, (x, z, w) => this.fixed(this.R.ColliderDesc.cuboid(w, 2, w).setTranslation(x, 2, z)));
       b.top = r.top;
       const n = b.p.length;
@@ -393,6 +396,7 @@ export class World {
       ((G[n] ||= {})[role] ||= [null, null])[l === 'hi' ? 0 : 1] = B[role].geo(g);
     });
     const put = (n, x, z, s, yaw, solid = true, y = CURB) => {
+      if (this.marks.blocked(x, z)) return;
       const m = mtx(x, y - 0.05, z, yaw, s);
       for (const role in G[n]) B[role].add(G[n][role][0], G[n][role][1], m, null, 42, n === 'bush' ? 90 : 420);
       if (solid) this.fixed(this.R.ColliderDesc.cylinder(2, 0.22 * s).setTranslation(x, y + 2, z));
@@ -449,44 +453,6 @@ export class World {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     this.scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x14161a, transparent: true, opacity: 0.75 })));
-  }
-  // ----- places people know -----
-  landmarks() {
-    const white = M.patch(new THREE.MeshStandardMaterial({ color: 0xe9e4d8, roughness: 0.8 }), { key: 'lmw', map: 'diffuseColor.rgb*=.84+.2*vns(vWP.xz*.6+vWP.y*.8); diffuseColor.rgb*=1.-.2*smoothstep(.6,.95,vns(vec2(vWP.x+vWP.z,vWP.y*.3)));' }), gold = M.patch(new THREE.MeshStandardMaterial({ color: 0xc79a35, roughness: 0.32, metalness: 0.75 }), { key: 'lmg' }), teal = M.patch(new THREE.MeshStandardMaterial({ color: 0x3f8278, roughness: 0.45, metalness: 0.2 }), { key: 'lmt' });
-    const add = (g, m, x, y, z, yaw = 0) => { const o = this.mesh(g.rotateY(yaw), m, true); o.position.set(x, y, z); return o; }, box = (a, b, c) => new THREE.BoxGeometry(a, b, c), cyl = (a, b, h, n = 20) => new THREE.CylinderGeometry(a, b, h, n), dome = (R) => new THREE.LatheGeometry([[0, 1.32], [0.05, 1.18], [0.3, 1.02], [0.62, 0.86], [0.92, 0.58], [1.04, 0.28], [1, 0.05], [0.94, 0]].reverse().map(([a, b]) => new THREE.Vector2(a * R, b * R)), 28);
-    for (const b of city.buildings) {
-      if (!b.w) continue;
-      const cx = b.p.reduce((s, q) => s + q[0], 0) / b.p.length, cz = b.p.reduce((s, q) => s + q[1], 0) / b.p.length, area = Math.abs(b.p.reduce((s, q, i) => { const n = b.p[(i + 1) % b.p.length]; return s + q[0] * n[1] - n[0] * q[1]; }, 0)) / 2;
-      if (!/Masjid/.test(b.n || '')) continue;
-      const R = Math.min(9, Math.sqrt(area) * 0.17);
-      add(cyl(R * 1.05, R * 1.05, R * 0.7, 28), white, cx, b.top + R * 0.35, cz);
-      add(dome(R), area > 1500 ? gold : teal, cx, b.top + R * 0.7, cz);
-      const q = b.p.reduce((a, p) => (Math.hypot(p[0] - cx, p[1] - cz) > Math.hypot(a[0] - cx, a[1] - cz) ? p : a)), d = Math.hypot(q[0] - cx, q[1] - cz), mx = cx + ((q[0] - cx) / d) * (d - 3), mz = cz + ((q[1] - cz) / d) * (d - 3), h = area > 1500 ? 38 : 22;
-      add(cyl(1.3, 1.7, h, 8), white, mx, h / 2, mz);
-      add(cyl(2.3, 1.6, 1.1, 8), white, mx, h * 0.8, mz);
-      add(dome(1.6), gold, mx, h, mz);
-      this.fixed(this.R.ColliderDesc.cylinder(h / 2, 1.7).setTranslation(mx, h / 2, mz));
-    }
-    // clock tower in the open ground beside the old town mosque
-    const [x, z] = [-262, -30], spot = [];
-    for (let r = 0; r < 90 && !spot.length; r += 3) for (let a = 0; a < 6.28; a += 0.4) { const X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if ([[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].every(([u, v]) => [0, 4].includes(city.surface(X + u, Z + v)))) { spot.push([X, Z]); break; } }
-    if (spot.length) {
-      const [X, Z] = spot[0];
-      this.clock = { x: X, z: Z };
-      add(box(8, 0.5, 8), white, X, CURB + 0.25, Z); add(box(4.6, 5, 4.6), white, X, 3, Z); add(box(3.4, 9, 3.4), white, X, 10, Z); add(box(4.2, 0.4, 4.2), white, X, 14.6, Z); add(box(2.9, 2.6, 2.9), white, X, 16, Z); add(cyl(0.05, 2.3, 2.4, 4), teal, X, 18.5, Z, Math.PI / 4);
-      const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#f6f1e2'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill(); g.strokeStyle = '#1c1c1c'; g.lineWidth = 5; g.stroke(); for (let i = 0; i < 12; i++) { const a = i * 0.5236; g.beginPath(); g.moveTo(64 + Math.cos(a) * 46, 64 + Math.sin(a) * 46); g.lineTo(64 + Math.cos(a) * 55, 64 + Math.sin(a) * 55); g.stroke(); } g.beginPath(); g.moveTo(64, 64); g.lineTo(64, 24); g.moveTo(64, 64); g.lineTo(92, 74); g.stroke();
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const cm = M.patch(new THREE.MeshStandardMaterial({ map: t, roughness: 0.4 }), { key: 'clock', emis: 'totalEmissiveRadiance+=diffuseColor.rgb*uNight*.8;' });
-      for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2, o = add(new THREE.CircleGeometry(1.25, 28), cm, X + Math.sin(a) * 1.72, 12.6, Z + Math.cos(a) * 1.72, a); o.castShadow = false; }
-      this.fixed(this.R.ColliderDesc.cuboid(2.3, 8, 2.3).setTranslation(X, 8, Z));
-    }
-    // railway station: a long white front with domes, looking east over the forecourt garden
-    const S = STATION, P = (a, y, b) => [S.x + Math.cos(S.yaw) * a + Math.sin(S.yaw) * b, y, S.z - Math.sin(S.yaw) * a + Math.cos(S.yaw) * b], pt = (g, m, a, y, b) => add(g, m, ...P(a, y, b), S.yaw);
-    pt(box(112, 9, 13), white, 0, 4.5, -4); pt(box(26, 15, 16), white, 0, 7.5, -4); pt(cyl(6.6, 6.6, 3.6, 28), white, 0, 16.8, -4); pt(dome(6.6), white, 0, 18.6, -4);
-    const dark = new THREE.MeshStandardMaterial({ color: 0x2a2f31, roughness: 0.6 }), arch = (w, h) => { const s = new THREE.Shape(); s.moveTo(-w, 0); s.lineTo(-w, h - w); s.absarc(0, h - w, w, Math.PI, 0, true); s.lineTo(w, 0); return new THREE.ShapeGeometry(s, 10); };
-    for (const s of [-1, 1]) { pt(box(9, 13, 15), white, s * 52, 6.5, -4); pt(cyl(3.4, 3.4, 2, 20), white, s * 52, 14, -4); pt(dome(3.4), white, s * 52, 15, -4); pt(dome(1.7), white, s * 11.5, 15, 2.6); }
-    for (let a = -48; a <= 48; a += 6) if (Math.abs(a) > 13) { pt(box(1, 7.5, 1), white, a, 3.75, 6.6); pt(arch(2, 6.4), dark, a + 3, CURB, 2.56); }
-    pt(box(112, 0.6, 5), white, 0, 7.6, 4.8); for (const a of [-7, 0, 7]) pt(arch(2.5, 8.5), dark, a, CURB, 4.06);
-    this.fixed(this.R.ColliderDesc.cuboid(56, 8, 8).setTranslation(...P(0, 8, -4)).setRotation({ x: 0, y: Math.sin(S.yaw / 2), z: 0, w: Math.cos(S.yaw / 2) }));
   }
   // ----- outside the playable city: low roofs, then limestone hills -----
   beyond() {
@@ -629,6 +595,7 @@ export class World {
     const f = (this._fr ||= new THREE.Frustum());
     f.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const b of this.batches) b.cull(cam.position, f.planes, shR);
+    this.marks.update(cam.position);
   }
   update(dt, pos) {
     this.t += dt;
