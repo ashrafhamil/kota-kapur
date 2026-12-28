@@ -649,7 +649,10 @@ class Glow {
           tail && !s.bike ? lamp(q * tail[0], tail[1] - s.w.rad, tail[2] - 0.04, 0.4, r, 0.008, 0.004, -1) : lamp(q * W, y - 0.13, -L, 0.4, r, 0.008, 0.004, -1);
         }
         const t = q > 0 ? v.lit.x : q < 0 ? v.lit.y : 0;
-        if (t && N > 0.1) for (const k of [1, -1]) lamp(q * (W + 0.1), y, L * k, 0.35, 0.8 * N, 0.26 * N, 0.01, k);
+        if (t && N > 0.1) for (const k of [1, -1]) {
+          const m = k > 0 ? head : tail;
+          m && !s.bike ? lamp(q * (m[0] + 0.06), m[1] - s.w.rad, m[2], 0.35, 0.8 * N, 0.26 * N, 0.01, k) : lamp(q * (W + 0.1), y, L * k, 0.35, 0.8 * N, 0.26 * N, 0.01, k);
+        }
       }
       if (v.siren) {
         const r = v.light.z > 1;
