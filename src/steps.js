@@ -36,11 +36,14 @@ export function drop(S, type, x, z, yaw, o = {}) {
 }
 // a car with a driver at a place in the lane, or a little further along when somebody is standing there
 function join(G, type, k, ai) {
-  for (const o of [0, 13, -13, 26, -26, 39, -39]) {
-    const s = clamp(k.s + o, k.arc.t0 + 1, Math.max(k.arc.t0 + 2, k.arc.len - k.arc.t1 - 2)),
-      c = k.arc.path.at(s);
-    G.traffic.clear(c.x, c.z, 13);
-    const v = G.traffic.spawn(type, k.arc, 0, s, ai);
+  const at = k.arc.path.at(k.s),
+    tries = [k];
+  for (let r = 14; r < 60; r += 9) for (let a = 0; a < 6; a++) tries.push(lane(at.x + Math.cos(a * 1.05) * r, at.z + Math.sin(a * 1.05) * r));
+  for (const q of tries) {
+    const c = city.lanePt(q.arc, 0, q.s);
+    if (Math.hypot(c.x - G.focus.x, c.z - G.focus.z) < 12) continue;
+    G.traffic.clear(c.x, c.z, 11.5);
+    const v = G.traffic.spawn(type, q.arc, 0, q.s, ai);
     if (v) return v;
   }
   return null;

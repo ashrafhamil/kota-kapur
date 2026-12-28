@@ -220,6 +220,7 @@
       hold('KeyW', 0);
       hold('ShiftLeft', 0);
       p.crouch = true;
+      hold('KeyS', m < 3); // too close to aim
       I.mb[2] = 1;
       const off = B.look(b.pos.x, b.pos.y + 0.95, b.pos.z);
       // about as quick as a decent player
@@ -227,6 +228,7 @@
       if (off < 0.22 && p.aim > 0.8 && B.trig <= 0) ((I.mh[0] = 1), (B.trig = 0.3 + Math.random() * 0.15));
     } else {
       I.mb[2] = 0;
+      hold('KeyS', 0);
       B.walk(b.pos);
     }
     return true;
@@ -512,7 +514,7 @@
     g.sky.rainTarget = 0;
   };
   // run one mission to the end, trying again from the checkpoint like a person would
-  B.mission = async (start, won, max = 420, tries = 6) => {
+  B.mission = async (start, won, max = 420, tries = 5) => {
     B.cheats.length = B.log.length = B.diary.length = B.stops = 0;
     B.tr = 0;
     B.kind = null;

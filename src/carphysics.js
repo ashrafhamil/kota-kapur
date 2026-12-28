@@ -118,7 +118,8 @@ export class CarBody {
     // chassis origin sits at wheel-hub height; ground clearance is handled by suspension
     this.body = world.createRigidBody(
       R.RigidBodyDesc.dynamic()
-        .setTranslation(x, y + w.rad + 0.05, z)
+        // a little above the road: a body that starts exactly at rest is never moved again by the physics engine
+        .setTranslation(x, y + w.rad + 0.2, z)
         .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
         .setLinearDamping(0.03)
         .setAngularDamping(0.6)
