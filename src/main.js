@@ -157,6 +157,8 @@ class Game {
     prog(0.95, 'Membina Ipoh');
     await new Promise((f) => setTimeout(f, 30));
     this.world = new World(this.scene, R, this.phys, this.q);
+    // how far out buildings get real depth, and small details
+    [this.world.shellR, this.world.detailR] = { low: [45, 22], medium: [70, 36] }[qn] || [140, 85];
     await this.world.build(A);
     this.sky = new SkySystem(this.scene, r, this.q);
     this.sky.city = this.world.light;
