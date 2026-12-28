@@ -20,7 +20,7 @@ def cube(w, d, h, loc, rot, m): return solid_mesh([(x*w/2, y*d/2, z*h/2) for z i
 def cone(n, r, r2, h, loc, rot, m): return solid_mesh([(math.cos(i*2*math.pi/n)*q, math.sin(i*2*math.pi/n)*q, z) for q, z in ((r, -h/2), (max(r2, 1e-4), h/2)) for i in range(n)], [tuple(reversed(range(n))), tuple(range(n, 2*n))]+[(i, (i+1) % n, n+(i+1) % n, n+i) for i in range(n)], loc, rot, m, n)
 def box(x, y, z, w, d, h, c, r=.6, m=0, e=0, rot=0, bev=.012, hit=False, rx=0):
     o = cube(w, d, h, (x, y, z+h/2), (rx, 0, rot), mat(c, r, m, e))
-    if bev and min(w, d, h) > .04: q = o.modifiers.new('b', 'BEVEL'); q.width = bev; q.segments = 2
+    if bev and min(w, d, h) > .04: q = o.modifiers.new('b', 'BEVEL'); q.width = bev; q.segments = 1 if name in ('kedai', 'emas', 'ubat') else 2
     if hit: solid.append([round(v, 3) for v in (x, z+h/2, -y, w/2, h/2, d/2)])
     return o
 def cyl(x, y, z, r, h, c, ro=.5, m=0, e=0, r2=None, rot=None, n=20):
@@ -164,10 +164,25 @@ import time; T0 = time.time(); print('@@ modelled', len(sc.objects), flush=True)
 for o in sc.objects: o.select_set(o.type == 'MESH')
 bpy.context.view_layer.objects.active = next(o for o in sc.objects if o.type == 'MESH'); bpy.ops.object.convert(target='MESH'); bpy.ops.object.join(); o = bpy.context.active_object; o.name = 'room'; bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[1].default_value = 0
+r = sc.render; r.engine = 'CYCLES'; r.threads_mode = 'FIXED'; r.threads = 3
+# the shops are plain colours with thousands of small things, so their light goes into the corners of the mesh: quicker than a texture, and sharper
+if TILED:
+    import bmesh
+    b = bmesh.new(); b.from_mesh(o.data)
+    for _ in range(6):
+        long = [e for e in b.edges if e.calc_length() > .42]
+        if not long: break
+        bmesh.ops.subdivide_edges(b, edges=long, cuts=1, use_grid_fill=True)
+    bmesh.ops.triangulate(b, faces=[f for f in b.faces if len(f.verts) > 4]); b.to_mesh(o.data); b.free()
+    c = o.data.color_attributes.new('light', 'BYTE_COLOR', 'CORNER'); o.data.color_attributes.active_color = c; o.data.color_attributes.render_color_index = 0
+    sc.cycles.samples = 64 if name == 'emas' else 32; sc.cycles.max_bounces = 4; r.bake.target = 'VERTEX_COLORS'; print('@@ corners', len(o.data.loops), flush=True); bpy.ops.object.bake(type='COMBINED', target='VERTEX_COLORS', use_clear=True)
+    M = bpy.data.materials.new('baked'); o.data.materials.clear(); o.data.materials.append(M)
+    for p in o.data.polygons: p.material_index = 0; p.use_smooth = False
+    bpy.ops.export_scene.gltf(filepath=f'{out}/room_{name}.glb', export_format='GLB', export_normals=False, export_texcoords=False, export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True, use_selection=True); json.dump({'w': W, 'd': D, 'h': H, 'solid': solid, 'light': 'vertex'}, open(f'{out}/room_{name}.json', 'w')); print('@@', name, len(o.data.polygons), round(time.time()-T0), 's', flush=True); sys.exit()
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=.0012, area_weight=.0); bpy.ops.object.mode_set(mode='OBJECT')
-PX = 2560 if TILED else 2048; img = bpy.data.images.new('bake', PX, PX, float_buffer=True)
+img = bpy.data.images.new('bake', 2048, 2048, float_buffer=True)
 for m in o.data.materials: t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = img; m.node_tree.nodes.active = t
-r = sc.render; r.engine = 'CYCLES'; sc.cycles.samples = 40 if TILED else 64; sc.cycles.use_denoising = False; sc.cycles.max_bounces = 5; r.threads_mode = 'FIXED'; r.threads = 3; r.bake.margin = 3; bpy.ops.object.bake(type='COMBINED', use_clear=True)
+r = sc.render; r.engine = 'CYCLES'; sc.cycles.samples = 64; sc.cycles.use_denoising = False; sc.cycles.max_bounces = 5; r.threads_mode = 'FIXED'; r.threads = 3; r.bake.margin = 3; bpy.ops.object.bake(type='COMBINED', use_clear=True)
 sc.view_settings.view_transform = 'Standard'; r.image_settings.file_format = 'JPEG'; r.image_settings.quality = 88; img.save_render(f'{out}/room_{name}.jpg', scene=sc)
 M = bpy.data.materials.new('baked'); o.data.materials.clear(); o.data.materials.append(M)
 for p in o.data.polygons: p.material_index = 0
