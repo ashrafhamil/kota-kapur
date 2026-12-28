@@ -266,7 +266,7 @@ export class Missions {
         c.n++;
         G.audio.blip(880);
         if (c.n >= c.stops.length) return this.end(true);
-        c.time += c.id === 'deliver' ? 30 : 6;
+        c.time += c.id === 'deliver' ? 30 : 16;
         this.target(c.stops[c.n], c.r);
       }
       t = `${c.id === 'race' ? 'Titik' : 'Hantar bungkusan'} ${c.n + 1} / ${c.stops.length}`;

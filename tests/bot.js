@@ -445,7 +445,12 @@
       if (c.hot) return B.car() && B.flee(30);
       if (!B.car()) return;
       // ram whoever is nearest until the police care
-      const v = g.traffic.list.filter((v) => v.driver === 'npc').sort((a, b) => hyp(a.pos, p.pos) - hyp(b.pos, p.pos))[0];
+      // one with room for a run-up, and another after ten seconds
+      if (!B.prey || B.prey.dead || (B.preyT -= 1 / 30) < 0 || hyp(B.prey.pos, p.pos) < 5) {
+        B.prey = g.traffic.list.filter((v) => v.driver === 'npc' && hyp(v.pos, p.pos) > 25).sort((a, b) => hyp(a.pos, p.pos) - hyp(b.pos, p.pos))[0];
+        B.preyT = 10;
+      }
+      const v = B.prey;
       if (v) B.at = [v.pos, 26, -1];
       else B.flee();
     },
