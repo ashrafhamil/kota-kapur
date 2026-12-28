@@ -50,7 +50,7 @@ export function facadeMaterial() {
       else if(ly==20){ vec3 c=textureGrad(tSign,vU,gx,gy).rgb; col*=c*(.86+.2*st.b); gR=.42; gE+=c*night*.95; }
       else if(ly==21){ col*=mix(1.,.42,textureGrad(tSign,vU,gx,gy).r); }
       else if(ly==25){ gE+=tint*(uAmb*.35+uNight*3.2*vX.z); }
-      else if(ly>=30){ bool gl=ly>=40; float k=float(ly-(gl?40:30)); vec3 c=inside(vU,V,k,vec3(4.6,2.95,5.4),mod(id,2.)>.5); gE+=c*(uAmb*.30+vec3(1.,.93,.82)*night*1.25); col=vec3(gl?.10:.012); gM=1.; gR=gl?.05:.9; }
+      else if(ly>=30){ bool gl=ly>=40; float k=float(ly-(gl?40:30)); vec3 c=inside(vU,V,k,vec3(4.6,2.95,5.4),mod(id,2.)>.5); gE+=c*(uAmb*.42+vec3(1.,.93,.82)*night*1.25); col=vec3(gl?.10:.012); gM=1.; gR=gl?.05:.9; }
       else { // windows: panes, frames, and a room behind the lit ones
         vec2 f=fract(vU),c=floor(vU); float a=h21(c+id*.37+.7),b=h21(c*1.7+id+4.3); bool cur=ly==24; float e=min(min(f.x,1.-f.x)*(cur?1.:.8),min(f.y,1.-f.y)*1.3),fr=ly==22?min(e,abs(f.y-.68)*1.3):e; float w=fwidth(vU.x)*.5;
         float frame=1.-smoothstep((cur?.018:.04)-w,(cur?.018:.04)+w,fr); vec3 gc=cur?tint*(.75+.35*b):vec3(.13,.15,.16);
