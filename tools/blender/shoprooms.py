@@ -3,6 +3,15 @@
 import bpy, sys, math, random, os
 out = sys.argv[-1]; NAMES = ['kopitiam', 'runcit', 'besi', 'kain', 'ubat', 'emas', 'gunting', 'letrik', 'makan', 'motor']; W, H, D = 4.6, 2.95, 5.4
 PAL = [(.60,.05,.04),(.78,.42,.04),(.06,.27,.12),(.04,.14,.42),(.75,.72,.62),(.30,.05,.18),(.85,.72,.12),(.06,.36,.40),(.05,.05,.06),(.80,.80,.78),(.55,.20,.08)]
+# built straight from data: the operators get slower with every object already in the scene
+def solid_mesh(V, F, loc, rot, m, round_=0):
+    me = bpy.data.meshes.new('o'); me.from_pydata(V, [], F); me.materials.append(m)
+    if round_:
+        for p in me.polygons: p.use_smooth = len(p.vertices) == 4
+        for e in me.edges: e.use_edge_sharp = (e.vertices[0] < round_) == (e.vertices[1] < round_)
+    o = bpy.data.objects.new('o', me); o.location = loc; o.rotation_euler = rot; bpy.context.scene.collection.objects.link(o); return o
+def cube(w, d, h, loc, rot, m): return solid_mesh([(x*w/2, y*d/2, z*h/2) for z in (-1, 1) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], loc, rot, m)
+def cone(n, r, r2, h, loc, rot, m): return solid_mesh([(math.cos(i*2*math.pi/n)*q, math.sin(i*2*math.pi/n)*q, z) for q, z in ((r, -h/2), (max(r2, 1e-4), h/2)) for i in range(n)], [tuple(reversed(range(n))), tuple(range(n, 2*n))]+[(i, (i+1) % n, n+(i+1) % n, n+i) for i in range(n)], loc, rot, m, n)
 def build(ix):
     bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; R = random.Random(ix*13+5); name = NAMES[ix]; mats = {}
     def mat(c, r=.55, m=0, e=0, tex=None):
@@ -19,11 +28,11 @@ def build(ix):
             if tex == 'label': n = N('ShaderNodeTexWave'); n.wave_type = 'BANDS'; n.bands_direction = 'Z'; n.inputs['Scale'].default_value = 4; q = N('ShaderNodeValToRGB'); q.color_ramp.interpolation = 'CONSTANT'; q.color_ramp.elements[1].position = .62; Lk(co.outputs['Generated'], n.inputs['Vector']); Lk(n.outputs['Fac'], q.inputs['Fac']); Lk(q.outputs['Color'], mix.inputs[0]); mix.inputs[7].default_value = (.82,.78,.66, 1)
         mats[k] = M; return M
     def box(x, y, z, w, d, h, c, r=.55, m=0, e=0, rot=0, bev=.01, tex=None, rx=0):  # x across 0..W, y into the room, z bottom
-        bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, z+h/2), rotation=(rx, 0, rot)); o = bpy.context.active_object; o.scale = (w, d, h); bpy.ops.object.transform_apply(location=False, rotation=False)
+        o = cube(w, d, h, (x, y, z+h/2), (rx, 0, rot), mat(c, r, m, e, tex))
         if bev and min(w, d, h) > .05: q = o.modifiers.new('b', 'BEVEL'); q.width = bev; q.segments = 2
-        o.data.materials.append(mat(c, r, m, e, tex)); return o
+        return o
     def cyl(x, y, z, r, h, c, ro=.4, m=0, e=0, r2=None, rot=None, n=24, tex=None):
-        bpy.ops.mesh.primitive_cone_add(vertices=n, radius1=r, radius2=r if r2 is None else r2, depth=h, location=(x, y, z+h/2), rotation=rot or (0, 0, 0)); o = bpy.context.active_object; o.data.materials.append(mat(c, ro, m, e, tex)); bpy.ops.object.shade_smooth_by_angle(); return o
+        return cone(n, r, r if r2 is None else r2, h, (x, y, z+h/2), rot or (0, 0, 0), mat(c, ro, m, e, tex))
     def ball(x, y, z, r, c, sz=1, ro=.6, e=0): bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=r, location=(x, y, z)); o = bpy.context.active_object; o.scale.z = sz; o.data.materials.append(mat(c, ro, 0, e)); bpy.ops.object.shade_smooth(); return o
     def torus(x, y, z, R_, r, c, rot=(0, 0, 0), ro=.6, m=0): bpy.ops.mesh.primitive_torus_add(location=(x, y, z), rotation=rot, major_radius=R_, minor_radius=r, major_segments=28, minor_segments=8); o = bpy.context.active_object; o.data.materials.append(mat(c, ro, m)); bpy.ops.object.shade_smooth(); return o
     # goods on shelves: facing 'n' (back wall), 'w' or 'e' (side walls); u0..u1 runs along the wall
