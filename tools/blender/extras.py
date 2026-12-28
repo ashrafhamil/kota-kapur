@@ -1,4 +1,4 @@
-# Motorbike, speedboat, airliner and airport buildings. args: OUTDIR. Forward is -Y here, +Z in the game.
+# Speedboat, airliner and airport buildings. args: OUTDIR. Forward is -Y here, +Z in the game.
 import bpy, bmesh, sys, math
 from mathutils import Vector
 out = sys.argv[-1]; COL = {'paint': (.6,.05,.05), 'black': (.02,.02,.02), 'chrome': (.8,.8,.8), 'rubber': (.03,.03,.03), 'rim': (.5,.5,.5), 'lamp': (.9,.9,.95), 'tail': (.5,.01,.01), 'interior': (.10,.08,.06), 'glass': (.02,.03,.04), 'white': (.82,.83,.84), 'blue': (.03,.12,.32), 'metal': (.45,.47,.5), 'dark': (.03,.035,.045), 'concrete': (.45,.44,.42), 'win': (.05,.08,.11), 'hangar': (.36,.42,.46), 'orange': (.7,.22,.03)}
@@ -40,27 +40,6 @@ def join(name, objs=None):
 def lowcopy(o, name, k):
     c = o.copy(); c.data = o.data.copy(); bpy.context.collection.objects.link(c); c.name = name; q = c.modifiers.new('d', 'DECIMATE'); q.ratio = k; return c
 def export(f): bpy.ops.export_scene.gltf(filepath=f'{out}/{f}.glb', export_format='GLB', export_apply=True, export_texcoords=False); print('@@', f, {o.name: len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH'}, flush=True)
-
-# ---- motorbike: wheels at y -.70 (front) and .70, radius .32
-reset(); F, B, r = -.70, .70, .32
-bpy.ops.mesh.primitive_torus_add(major_radius=.255, minor_radius=.066, major_segments=36, minor_segments=12, rotation=(0, math.pi/2, 0)); t = fin(bpy.context.active_object, 'rubber'); bpy.ops.mesh.primitive_torus_add(major_radius=.212, minor_radius=.02, major_segments=32, minor_segments=8, rotation=(0, math.pi/2, 0)); fin(bpy.context.active_object, 'rim')
-for i in range(5): a = i*math.tau/5; tube((0, 0, 0), (0, math.cos(a)*.21, math.sin(a)*.21), .022, 'rim', .014, 8)
-tube((-.07, 0, 0), (.07, 0, 0), .035, 'black'); [tube((s*.055, 0, 0), (s*.062, 0, 0), .13, 'chrome', n=24) for s in (-1, 1)]
-w = join('Wheel_FL'); lowcopy(w, 'WheelLow', .3)
-for s in (-1, 1):
-    tube((s*.10, F, r), (s*.10, F+.24, .92), .024, 'chrome'); tube((s*.10, F+.10, .56), (s*.10, F+.24, .92), .032, 'black'); tube((s*.09, B, r), (s*.09, .10, .42), .028, 'black'); tube((s*.13, .05, .40), (s*.13, .42, .74), .018, 'black'); tube((s*.12, .30, .55), (s*.10, .16, .62), .02, 'black')
-    tube((s*.05, F+.24, .95), (s*.33, F+.34, .97), .013, 'chrome'); tube((s*.24, F+.31, .965), (s*.36, F+.355, .975), .02, 'rubber'); tube((s*.26, F+.30, .99), (s*.36, F+.22, .98), .006, 'chrome', n=6); tube((s*.12, .22, .33), (s*.24, .22, .33), .013, 'rubber'); tube((s*.28, F+.32, .98), (s*.33, F+.27, 1.12), .006, 'black', n=6); ell(s*.34, F+.28, 1.14, .055, .018, .035, 'chrome', 12)
-    ell(s*.12, .20, .50, .03, .17, .12, 'black', 16)
-loft([[(math.cos(a)*x, y, z+math.sin(a)*h) for a in [i*math.tau/16 for i in range(16)]] for x, y, z, h in ((.03,-.34,.86,.03),(.12,-.30,.86,.08),(.17,-.18,.85,.115),(.165,-.02,.83,.11),(.11,.14,.80,.07),(.07,.20,.78,.04))], 'paint', sub=1)
-loft([[(math.cos(a)*x, y, z+math.sin(a)*h) for a in [i*math.tau/14 for i in range(14)]] for x, y, z, h in ((.05,.10,.80,.02),(.12,.20,.79,.045),(.15,.36,.79,.05),(.12,.52,.83,.045),(.11,.68,.88,.05),(.05,.80,.90,.02))], 'interior', sub=1)
-loft([[(math.cos(a)*x, y, z+math.sin(a)*h) for a in [i*math.tau/12 for i in range(12)]] for x, y, z, h in ((.05,.34,.70,.03),(.10,.50,.74,.05),(.10,.72,.80,.05),(.05,.90,.86,.025))], 'paint', sub=1)
-loft([[(math.cos(a)*x, y, z+math.sin(a)*h) for a in [i*math.tau/16 for i in range(16)]] for x, y, z, h in ((.05,F-.02,.86,.05),(.12,F+.03,.87,.11),(.15,F+.13,.89,.13),(.10,F+.22,.91,.08))], 'paint', sub=1)
-ell(0, F-.02, .86, .085, .04, .06, 'lamp', 16); box(0, .915, .865, .12, .02, .035, 'tail', .005); box(0, .84, .66, .15, .012, .11, 'black', .003, (.35,0,0)); o = loft([[(x, F+.05+abs(x)*.6, .97) for x in (-.13,-.07,0,.07,.13)], [(x*.8, F+.16+abs(x)*.5, 1.12) for x in (-.13,-.07,0,.07,.13)]], 'glass', cap=False, closed=False)
-for z, w_ in ((.40, .15), (.50, .13), (.58, .13)): box(0, -.02, z, w_*1.7, .26, .075, 'black', .02)
-for i in range(5): box(0, -.13, .47+i*.032, .26, .15, .010, 'rim', .002)
-box(0, .08, .40, .30, .24, .16, 'rim', .04); tube((-.10, -.18, .52), (-.12, -.22, .30), .022, 'chrome'); tube((-.12, -.22, .30), (-.14, .20, .24), .022, 'chrome'); tube((-.14, .20, .24), (-.17, .72, .40), .045, 'chrome', .055); tube((-.17, .72, .40), (-.172, .74, .405), .04, 'black')
-loft([[(math.sin(b)*.085, F+math.cos(a)*(.345+.0*b)*-1, r+math.sin(a)*.345+math.cos(b)*.02) for b in (-1.2,-.6,0,.6,1.2)] for a in [.5+i*.28 for i in range(8)]], 'paint', cap=False, closed=False).modifiers.new('s', 'SOLIDIFY').thickness = .008
-b = join('Body'); lowcopy(b, 'BodyLow', .22); export('bike')
 
 # ---- speedboat, 6.4 m; origin at the waterline
 reset(); ST = [(-3.2,.03,.62,.40),(-2.8,.42,.60,-.02),(-2.2,.74,.56,-.25),(-1.3,1.0,.52,-.38),(0,1.13,.48,-.42),(1.4,1.16,.45,-.42),(2.9,1.10,.44,-.40)]
