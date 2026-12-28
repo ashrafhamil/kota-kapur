@@ -408,7 +408,8 @@ export class Vehicle {
         this.rest(false);
         this.quiet = 0;
       } else {
-        this.quiet = Math.hypot(this.vel.x, this.vel.y, this.vel.z) < 0.08 ? (this.quiet || 0) + dt : 0;
+        // a car standing on its springs still reports about 0.15 m/s
+        this.quiet = Math.hypot(this.vel.x, this.vel.y, this.vel.z) < 0.2 ? (this.quiet || 0) + dt : 0;
         if (this.quiet > 0.8) {
           this.rest(true);
           return;
