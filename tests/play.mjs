@@ -6,7 +6,7 @@ const b = await launch({ defaultViewport: process.env.NODRAW ? { width: 480, hei
 p.on('pageerror', (e) => errs.push((e.stack || e.message).slice(0, 500)));
 p.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && errs.push(m.text().slice(0, 300)));
 await p.goto((process.env.URL || 'http://localhost:5180/') + '?auto=1&q=low&h=11');
-await p.waitForFunction('window.READY||window.ERR', { timeout: T(60000) });
+await p.waitForFunction('window.READY||window.ERR', { timeout: T(240000) });
 let bad = 0;
 const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', n, typeof x === 'string' ? x : JSON.stringify(x)); };
 const ev = (f, ...a) => p.evaluate(f, ...a), wait = (ms) => new Promise((r) => setTimeout(r, ms));

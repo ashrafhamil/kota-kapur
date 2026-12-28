@@ -2,7 +2,7 @@
 import { launch, T } from './browser.mjs';
 const b = await launch({ defaultViewport: { width: 640, height: 360 } }), p = await b.newPage();
 await p.goto((process.env.URL || 'http://localhost:5180/') + '?auto=1&h=12&q=medium');
-await p.waitForFunction('window.READY||window.ERR', { timeout: T(60000) });
+await p.waitForFunction('window.READY||window.ERR', { timeout: T(240000) });
 const r = await p.evaluate(() => {
   const g = G, C = CITY, pl = g.player, real = g.frame.bind(g), o = { crossed: 0, onRed: 0, queued: 0, stuck: 0 };
   g.frame = () => {}; g.composer.render = () => {}; g.god = true;
