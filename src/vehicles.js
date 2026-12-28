@@ -143,7 +143,7 @@ const makeCarMat = (uC) =>
           `if(ek==10.){ vec2 u=vColor.rg; vec2 q=uCar.x<99.5?vec2((mod(uCar.x,4.)+u.x)*.25,1.-(floor(uCar.x*.25)+1.-u.y)*.0625):vec2((uCar.x-100.+u.x)*.125,1.-(704.+(1.-u.y)*96.)/1024.); diffuseColor.rgb=texture2D(uAtl,q).rgb*.8+.004; } else diffuseColor.rgb*=vColor.rgb;
           diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.17,.135,.10),vec3(.03),uDirt),cdirt*.75);`,
         )
-        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=cao; reflectedLight.indirectSpecular*=cao*cao*(1.-.6*uNight); reflectedLight.directDiffuse*=.45+.55*cao; reflectedLight.directSpecular*=cao;'),
+        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=cao; reflectedLight.indirectSpecular*=cao*cao*(1.-.75*uNight); reflectedLight.directDiffuse*=.45+.55*cao; reflectedLight.directSpecular*=cao;'),
     // the driver folds away to nothing unless someone is driving
     'if(uCar.z<.5&&((aMat.w>=11.&&aMat.w<12.)||aMat.w>=13.)) transformed=vec3(0.,.6,0.);',
   );
@@ -254,10 +254,21 @@ export function prepModel(type, gltf) {
       .rotateY(a)
       .translate(x, r, z),
   );
+  // where the glow of the lamps belongs: the middle of the lamps on one side
+  const spot = (role) => {
+    const v = [0, 0, 0, 0];
+    for (const m of meshesOf(s.getObjectByName('Body'))) {
+      if (m.material.name.replace(/\.\d+$/, '') !== role) continue;
+      const P = m.geometry.attributes.position;
+      for (let i = 0; i < P.count; i++) if (P.getX(i) > -0.001) [P.getX(i), P.getY(i), P.getZ(i), 1].forEach((x, k) => (v[k] += x));
+    }
+    return v[3] ? v.slice(0, 3).map((x) => x / v[3]) : null;
+  };
+  const lamps = { head: spot('lamp'), tail: spot('brake') || spot('tail') };
   const build = (b, l) => {
     const lowAll = mergeGeometries([l, ...lw]);
     lowAll.computeBoundingSphere();
-    return { body: withShadow(b, lowAll), glass, low: lowAll, wheel };
+    return { body: withShadow(b, lowAll), glass, low: lowAll, wheel, lamps };
   };
   MODELS[type] = build(body, low);
   for (const [t, n] of [
@@ -625,14 +636,18 @@ class Glow {
         on = N > 0.25,
         f = GF.set(0, 0, 1).applyQuaternion(g.quaternion),
         y = (s.bike ? 0.93 : s.h * 0.31 + 0.17) - s.w.rad,
+        { head, tail } = MODELS[v.type].lamps,
         lamp = (x, h, z, w, r, gg, b, k) => {
           GP.set(x, h, z).applyQuaternion(g.quaternion).add(g.position);
           this.put(H, GP.x, GP.y, GP.z, w, r, gg, b, f.x * k, f.y * k, f.z * k);
         };
       for (const q of s.bike ? [0] : [1, -1]) {
-        if (on) lamp(q * W, y + (s.bike ? 0 : 0.05), L - (s.bike ? 0 : 0.16), 0.55, 1.5 * N, 1.4 * N, 1.2 * N, 1);
+        if (on) head && !s.bike ? lamp(q * head[0], head[1] - s.w.rad, head[2] + 0.05, 0.42, 1.2 * N, 1.12 * N, 0.96 * N, 1) : lamp(q * W, y, L, 0.42, 1.2 * N, 1.12 * N, 0.96 * N, 1);
         const br = v.lit.z > 0 ? 0.8 : 0;
-        if (on || br) lamp(q * W, y + (s.bike ? -0.13 : s.h * 0.165), -L, 0.4, (0.35 + br) * (0.25 + 0.75 * N), 0.008, 0.004, -1);
+        if (on || br) {
+          const r = (0.35 + br) * (0.25 + 0.75 * N);
+          tail && !s.bike ? lamp(q * tail[0], tail[1] - s.w.rad, tail[2] - 0.04, 0.4, r, 0.008, 0.004, -1) : lamp(q * W, y - 0.13, -L, 0.4, r, 0.008, 0.004, -1);
+        }
         const t = q > 0 ? v.lit.x : q < 0 ? v.lit.y : 0;
         if (t && N > 0.1) for (const k of [1, -1]) lamp(q * (W + 0.1), y, L * k, 0.35, 0.8 * N, 0.26 * N, 0.01, k);
       }
