@@ -1,7 +1,7 @@
 // One heavy job (browser or Blender) at a time on this machine: parallel checkouts wait for each other.
 // As a command: node tests/lock.mjs <program> [args...]
 import fs from 'fs'; import os from 'os'; import path from 'path'; import { spawnSync } from 'child_process';
-const F = path.join(os.tmpdir(), 'kota-kapur.lock'), alive = (p) => { try { process.kill(p, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const CLI = process.argv[1]?.replace(/\\/g, '/').endsWith('tests/lock.mjs'), F = path.join(os.tmpdir(), CLI ? 'kota-kapur-tool.lock' : 'kota-kapur.lock'), alive = (p) => { try { process.kill(p, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 export async function lock() {
   for (;;) {
     try { fs.writeFileSync(F, String(process.pid), { flag: 'wx' }); break; } catch (e) {
@@ -14,4 +14,4 @@ export async function lock() {
   process.on('exit', free);
 }
 export function free() { try { if (+fs.readFileSync(F, 'utf8') === process.pid) fs.unlinkSync(F); } catch { } }
-if (process.argv[1]?.replace(/\\/g, '/').endsWith('tests/lock.mjs')) { await lock(); const r = spawnSync(process.argv[2], process.argv.slice(3), { stdio: 'inherit' }); free(); process.exit(r.status ?? 1); }
+if (CLI) { await lock(); const r = spawnSync(process.argv[2], process.argv.slice(3), { stdio: 'inherit' }); free(); process.exit(r.status ?? 1); }
