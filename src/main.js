@@ -128,7 +128,7 @@ class Game {
     this.ev = new R.EventQueue(true);
     const A = (this.assets = { people: {} });
     let n = 0;
-    const cars = ['sedan', 'hatch', 'suv', 'van', 'coupe', 'concept', 'hypercar', 'offroad', 'bike'],
+    const cars = ['sedan', 'hatch', 'suv', 'van', 'coupe', 'boxy', 'pickup', 'concept', 'hypercar', 'offroad', 'bike'],
       tot = cars.length + FILES + 2,
       G = (u, t) =>
         loadModel('assets/' + u).then((x) => {

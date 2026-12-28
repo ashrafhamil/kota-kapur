@@ -1,6 +1,6 @@
 # Credits
 
-Kota Kapur is built on [Bay City](https://github.com/varunkar2003/bay-city) by varunkar2003 (MIT, see [LICENSE](LICENSE)): engine, driving, police, characters' animation code, trees, street furniture and the everyday cars. The Ipoh map, buildings, shops, story and text were made for this project.
+Kota Kapur is built on [Bay City](https://github.com/varunkar2003/bay-city) by varunkar2003 (MIT, see [LICENSE](LICENSE)): engine, driving, police, characters' animation code, trees and street furniture. The Ipoh map, buildings, shops, everyday cars (own generator, tools/blender/cars.py), story and text were made for this project.
 
 Map data: © OpenStreetMap contributors, Open Database Licence (ODbL). https://www.openstreetmap.org/copyright
 
