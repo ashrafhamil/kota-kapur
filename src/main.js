@@ -4,7 +4,7 @@ import { loadModel } from './assets.js';
 import { World } from './world.js';
 import { SkySystem } from './sky.js';
 import { Traffic, Vehicle, prepModel } from './vehicles.js';
-import { People, Player, Human, prepChar, PEDS, SKINS } from './people.js';
+import { People, Player, Human, loadPeople, FILES, PEDS, SKINS } from './people.js';
 import { Hud } from './hud.js';
 import { Audio, STATIONS } from './audio.js';
 import { Missions } from './missions.js';
@@ -126,24 +126,21 @@ class Game {
     this.phys = new R.World({ x: 0, y: -14, z: 0 });
     this.phys.timestep = 1 / 60;
     this.ev = new R.EventQueue(true);
-    const A = (this.assets = { people: {}, anims: {} });
+    const A = (this.assets = { people: {} });
     let n = 0;
     const cars = ['sedan', 'hatch', 'suv', 'van', 'coupe', 'concept', 'hypercar', 'offroad', 'bike'],
-      tot = cars.length + PEDS.length + 7,
+      tot = cars.length + FILES + 2,
       G = (u, t) =>
         loadModel('assets/' + u).then((x) => {
           prog(++n / tot, t);
           return x;
         });
-    const [map, na, pr, am, af, pl] = await Promise.all([
+    const [map, na, pr] = await Promise.all([
         fetch('assets/city/ipoh.json').then((x) => x.json()),
         G('city/nature.glb', 'Menanam pokok'),
         G('city/props.glb', 'Menyusun perabot jalan'),
-        G('people/anim_m.glb', 'Mengajar orang berjalan'),
-        G('people/anim_f.glb', 'Mengajar orang berjalan'),
-        G('people/Male_Adult_09.glb', 'Mengejutkan kau'),
+        loadPeople(A, () => prog(++n / tot, 'Memenuhkan jalan')),
         ...cars.map((c) => G(`cars/${c}.glb`, 'Meletak kereta').then((g) => prepModel(c, g))),
-        ...[...PEDS, 'Police_Male_01'].map((p) => G(`people/${p}.glb`, 'Memenuhkan jalan').then((g) => (A.people[p] = prepChar(g)))),
       ]);
     setCity(map);
     placeShops();
@@ -156,19 +153,6 @@ class Game {
     for (const q of [this.clinic, this.lockup]) ((q.x = q.px), (q.z = q.pz));
     A.nature = na.scene;
     A.props = pr.scene;
-    const trim = (g) => {
-      const has = new Set();
-      (g === am ? pl : A.people.Female_Adult_01).scene.traverse((o) => has.add(o.name));
-      g.animations.forEach((c) => {
-        c.tracks = c.tracks.filter((t) => {
-          const [n, k] = t.name.split('.');
-          return has.has(n) && (k === 'quaternion' || (k === 'position' && n.endsWith('Pelvis')));
-        });
-      });
-      return g.animations;
-    };
-    A.anims = { m: trim(am), f: trim(af) };
-    A.people.Male_Adult_09 = prepChar(pl);
     A.leaf = tex('leaf_broad.png', true);
     A.palm = tex('leaf_palm.png', true);
     prog(0.95, 'Membina Ipoh');

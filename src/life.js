@@ -202,6 +202,7 @@ export class Life {
     h.yaw = s.yaw;
   }
   arm(h, side, up, fore, w = 1) {
+    if (h.mocap) return; // a recorded gesture is playing
     const q = h.group.quaternion;
     h.point(side + 'UpperArm', side + 'Forearm', new V3(...up).applyQuaternion(q), w);
     h.point(side + 'Forearm', side + 'Hand', new V3(...fore).applyQuaternion(q), w);
@@ -209,18 +210,9 @@ export class Life {
   hold(h, on) {
     if (!h.phone && on) {
       h.phone = new THREE.Mesh(phoneG, phoneM);
-      h.group.add(h.phone);
+      h.holdPhone(h.phone);
     }
-    if (!h.phone) return;
-    h.phone.visible = on;
-    if (on) {
-      const b = h.bone('RHand');
-      b.getWorldPosition(h.phone.position);
-      h.group.worldToLocal(h.phone.position);
-      h.phone.position.z += 0.05;
-      h.phone.position.y += 0.06;
-      h.phone.rotation.set(-0.5, 0, 0);
-    }
+    if (h.phone) h.phone.visible = on;
   }
   // returns true while it is moving this person itself
   ped(h, dt) {
