@@ -275,7 +275,12 @@ class Car:
             o += [(s.sL(a+R*math.cos(t)), r+R*math.sin(t)*c.get('arch', 1)) for t in np.linspace(0, pi, k)]; q0 = q2+.002
         o += [(q, bot(q)) for q in np.linspace(q0, s.S, 7 if LOW else 14)]
         top = [(q, float(s.ytop(q))) for q in np.r_[np.linspace(0, 1.3, 9 if LOW else 26), np.linspace(1.3, s.S-1.0, 12 if LOW else 36)[1:-1], np.linspace(s.S-1.0, s.S, 6 if LOW else 18)]]; o += top[::-1]
-        fs = c.get('rowsL', (.12, .45, .80, .92)) if LOW else c.get('rows', (.04, .10, .17, .27, .38, .5, .62, .71, .77, .805, .83, .855, .90, .95)); grid = []
+        fs = c.get('rowsL', (.12, .45, .80, .92)) if LOW else c.get('rows', (.04, .10, .17, .27, .38, .5, .62, .71, .77, .805, .83, .855, .90, .95))
+        if not LOW:
+            fs = sorted(fs); kn = sorted({round(k+d, 4) for t_ in ('front', 'rear', 'side') for (k, u), (k1, u1) in zip(c[t_], c[t_][1:]) if abs(u1-u) > .012 for k, d in ((k, 0), (k1, 0)) if .02 < k < .97})
+            for k in kn:
+                if min(abs(k-f_) for f_ in fs) > .012: fs.append(k)
+        grid = []
         for q in np.r_[np.linspace(0, 1.5, 9 if LOW else 24), np.linspace(1.5, s.S-1.2, 14 if LOW else 34)[1:-1], np.linspace(s.S-1.2, s.S, 7 if LOW else 18)]:
             e, yt = s.E(q), float(s.ytop(q)); rd = (yt-e)/(pi/2-1); grid += [(q, z0+f*(e-z0)) for f in fs if z0+f*(e-z0) < e-rd-.004]+[(q, e-rd+(yt-e+rd)*t) for t in ((.0, .55) if LOW else (0, .25, .5, .75))]
         if not LOW: grid += [(s.sL(a+(R+d)*math.cos(t)), r+(R+d)*math.sin(t)*c.get('arch', 1)) for a in c['wb'] for d in (.022, .05, .085, .13) for t in np.linspace(0, pi, 22) if r+(R+d)*math.sin(t) < s.E(s.sL(a+(R+d)*math.cos(t)))-.10]
@@ -289,6 +294,9 @@ class Car:
             m = len(p); lo = [(0, 1), (1, 2), (2, 3), (3, 4)]
             for i, j in lo: B.geo('paint' if i < 1 else 'well', V, [(b*5+i, b*5+j, (b+1)*5+j, (b+1)*5+i) for b in range(m-1)], 50, True, to=(xi, -a, r))
             if not LOW: B.geo('well', [(xi, -a+math.cos(x)*(R+.03), r+math.sin(x)*(R+.03)) for x in np.linspace(-.25, pi+.25, 16)], [tuple(range(16))], 30, True)
+        # floor pan, narrower between the wheel wells
+        k = np.linspace(-H+.10, H-.10, 14 if LOW else 40); wx = [min(float(np.interp(-l, -s.pl, s.px))-.07, c['w']-.36 if any(abs(l-a) < R+.05 for a in c['wb']) else 9) for l in k]
+        B.geo('well', [P3(sg*max(x_, .05), l, z0+.045) for x_, l in zip(wx, k) for sg in (-1, 1)], [(2*i, 2*i+1, 2*i+3, 2*i+2) for i in range(len(k)-1)], 30, to=(0, 0, -9))
         # top: bonnet, scuttle and boot around the cabin
         x, L, _ = F.f(np.array([q for q, _ in top]), np.array([y for _, y in top])); oT = [(max(0, a), b) for a, b in zip(x, L)]; oT[0], oT[-1] = (0, oT[0][1]), (0, oT[-1][1]); hole = [(max(0, a), b) for a, b in s.base]; hole[0], hole[-1] = (0, hole[0][1]), (0, hole[-1][1])
         # one outline: round the edge, back along the middle, round the cabin
@@ -344,7 +352,7 @@ class Car:
         for q, z, sg in ((0, pf, 1), (S, pr, -1)):
             p, n = F.one(q, z); L = -p[1]+sg*(.012+(c.get('platef', 0) if sg > 0 else 0)); W, h_ = (.26, .056); y = [-L+sg*0]*4; 
             if hd: box((0, L, z), (W+.008, .012, h_+.008), 'black', None, .003)
-            V = np.array([(-W, -L-sg*.0135, z-h_), (W, -L-sg*.0135, z-h_), (W, -L-sg*.0135, z+h_), (-W, -L-sg*.0135, z+h_)]); B.add('plate', V, [(0, -sg, 0)]*4, [(0, 1, 2), (0, 2, 3)] if sg > 0 else [(0, 2, 1), (0, 3, 2)])
+            V = np.array([(-W, -L-sg*.0155, z-h_), (W, -L-sg*.0155, z-h_), (W, -L-sg*.0155, z+h_), (-W, -L-sg*.0155, z+h_)]); B.add('plate', V, [(0, -sg, 0)]*4, [(0, 1, 2), (0, 2, 3)] if sg > 0 else [(0, 2, 1), (0, 3, 2)])
         if hd:
             for x in c.get('exhaust', []): tube([(x, -H+.2, s.z0+.05), (x, -H+.035, s.z0+.05)], .032, 'chrome', 12, True, False); tube([(x, -H+.10, s.z0+.05), (x, -H+.036, s.z0+.05)], .028, 'black', 10, True)
     # ---- windows, pillars, roof ----
