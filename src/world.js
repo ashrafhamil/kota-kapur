@@ -729,6 +729,7 @@ export class World {
     f.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const b of this.batches) b.cull(cam.position, f.planes, shR, far);
     this.grass?.update(cam.position.x, cam.position.z);
+    this.marks.update(cam.position);
   }
   update(dt, pos) {
     this.t += dt;
