@@ -46,6 +46,9 @@ export class Story {
   get calm() {
     return !!this.s && !!(this.s.fight || this.s.waves || this.s.sneak || this.s.foot || this.s.wreck || this.s.calm || this.s.chase || this.s.escort || this.s.hunt);
   }
+  get ramming() {
+    return !!(this.s && (this.s.chase || this.s.wreck || this.s.breakout || this.s.hunt));
+  }
   zero() {
     Object.assign(this, { foes: [], rides: [], others: [], friends: [], pax: [], props: [], marks: [], cols: [] });
     this.car = this.prey = this.buddy = this.scene = this.s = this.talk = this.room = this.aimed = null;
@@ -389,7 +392,9 @@ export class Story {
   mark() {
     const G = this.G,
       p = G.player,
-      v = p.car || (this.car && !this.car.dead ? this.car : null),
+      // the car you came in is waiting again when you try once more
+      left = () => G.traffic.list.filter((q) => q.touched && !q.driver && !q.foe && q.health > 25 && near(q.pos, p.pos, 32)).sort((a, b) => a.pos.distanceTo(p.pos) - b.pos.distanceTo(p.pos))[0],
+      v = p.car || (this.car && !this.car.dead ? this.car : null) || left(),
       yaw = v ? Math.atan2(v.fwd.x, v.fwd.z) : p.yaw;
     this.cp = {
       i: this.i,
@@ -509,6 +514,8 @@ export class Story {
     this.talk = s.talk ? s.talk.map((l) => [...l]) : null;
     this.talkT = 1;
     if (s.wanted) this.heat(typeof s.wanted === 'function' ? s.wanted(this) : s.wanted);
+    // a car that has to ram or run a gauntlet is built for it
+    if (this.ramming && this.car) this.car.mods = { eng: 0, tires: 0, ...this.car.mods, armor: 3 };
     TYPES[this.kind].enter?.(this, s, G);
     return '';
   }

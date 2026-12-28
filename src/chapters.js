@@ -578,6 +578,7 @@ export const CHAPTERS = (G) => {
           when: (S) => S.f.loud || S.f.late || S.f.noise > 2,
           wanted: (S) => (S.f.loud ? 4 : 2),
           text: 'Lari! Hilangkan semua polis',
+          help: 'Kavi tutup satu lagi simpang. Polis dah kurang',
           cp: 1,
           talk: [
             ['kavi', 'Aku dah tutup satu simpang dengan lori. Yang lain, pandai-pandai kau!'],

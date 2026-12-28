@@ -126,6 +126,15 @@ export const TYPES = {
   lose: {
     enter: (S, s) => s.lose > 1 && S.heat(s.lose),
     run(S, s, G) {
+      // a getaway never gets worse than it began, and friends closing roads slowly thin the chase out
+      const top = (S.d.top ??= Math.ceil(G.wanted)),
+        now = s.help ? Math.max(2, top - Math.floor(S.t / 35)) : top;
+      if (S.d.now > now) {
+        G.hud.msg(s.help, 2.8);
+        G.audio.blip(660);
+      }
+      S.d.now = now;
+      if (G.wanted > now) G.wanted = now;
       if (G.wanted <= 0 && S.t > 2) return S.next();
       return G.evading ? 'Diorang tak nampak kau. Teruskan' : !G.player.car && S.t < 14 ? 'Cari kereta, lepas tu lari' : s.text;
     },
@@ -225,6 +234,7 @@ export const TYPES = {
       if (!S.prey) return S.fail('Dia dah hilang');
       const q = S.prey;
       Object.assign(q, { keep: true, foe: 1, touched: true });
+      if (!s.keep) q.mods = { eng: 0, tires: 0, ...q.mods, armor: s.tough ?? 2 };
       if (s.paint !== undefined) q.paint.setHex(s.paint);
       if (s.name) q.name = s.name;
       // away from the player first, then round and round

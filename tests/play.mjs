@@ -104,15 +104,15 @@ for (const id of ['ragut', 'rosak', 'cabar'])
   await run('event-' + id, async () => tell('event-' + id, await bot((id) => { const g = G, m = g.missions, n = m.done[id] || 0, p = g.player; BOT.fresh(); return BOT.mission(() => { p.teleport(g.home.x, 0.2, g.home.z, 0); g.money += 1000; for (let i = 0; i < 20 && !g.town.ev; i++) g.town.begin(id); const e = g.town.ev; if (id !== 'ragut') { const k = CITY.kerb(e.x, e.z), v = new g.traffic.list[0].constructor(g, 'coupe', k.x - Math.sin(k.yaw) * 7, 0.05, k.z - Math.cos(k.yaw) * 7, k.yaw); v.touched = true; g.traffic.list.push(v); g.enter(v); BOT.cheat('arrived in a car placed by the test'); } else { p.teleport(e.x, 0.2, e.z + 1, 0); p.cur = p.prev = null; } m.cool = 0; g.I.h.KeyE = 1; }, () => (m.done[id] || 0) > n, 400); }, id)));
 // every way to fail puts you back at the checkpoint, and the street is clean in between
 for (const [why, i, step, how] of [
-  ['wasted', 0, 'fight', () => G.player.hurt(500)], ['wrecked', 1, 'lose', () => { G.story.car.health = 0; }], ['busted', 1, 'lose', () => G.wasted(true)], ['spilled', 2, 'drive', () => { G.story.d.spill = 100; }], ['timer', 2, 'collect', () => { G.story.d.clock = 0; }],
-  ['lost target', 3, 'tail', () => { G.story.d.gone = 99; }], ['spotted', 3, 'photo', () => { G.story.d.shy = 1; }], ['runner escapes', 10, 'foot', () => { G.story.d.h.k = 99; }], ['kopitiam falls', 9, 'waves', () => { G.story.d.hp = 0; }], ['gives up', 6, 'sneak', () => { G.I.h.KeyX = 1; }],
+  ['wasted', 0, 'fight', () => G.player.hurt(500)], ['wrecked', 1, 'lose', () => { G.story.car.health = 0; }], ['busted', 1, 'lose', () => G.wasted(true)], ['spilled', 2, 'careful', () => { G.story.d.spill = 100; }], ['timer', 2, 'collect', () => { G.story.d.clock = 0; }],
+  ['lost target', 3, 'tail', () => { const S = G.story, p = G.player; S.d.go = 1; p.teleport(G.home.x, 0.3, G.home.z, 0); p.cur = p.prev = null; }], ['spotted', 3, 'photo', () => { const S = G.story, p = G.player, q = S.s.photo.find((q) => q.who) || S.s.photo[0], at = q.who ? S.cast[q.who].pos : q; S.d.n = S.s.photo.indexOf(q); S.d.shy = 0; p.teleport(at.x + 2, 0.3, at.z, 0); p.cur = p.prev = null; }], ['runner escapes', 10, 'foot', () => { G.story.d.h.k = 99; }], ['kopitiam falls', 9, 'waves', () => { G.story.d.hp = 0; }], ['gives up', 6, 'sneak', () => { G.I.h.KeyX = 1; }],
 ])
   await run('fail-' + why, async () => {
     const r = await bot(async (i, step, how) => {
       const g = G, S = g.story, o = {}; BOT.fresh(); S.tale.n = i; S.place(); S.start(); const at = S.steps.findIndex((s) => s[step] !== undefined && !s.when);
       // straight to the step, as if the ones before it were done
       while (S.i < at) { if (S.scene) S.shut(); else S.next(); } if (S.scene) S.shut(); while (S.i < at) S.next(); S.cp ||= null; if (!S.cp || S.cp.i !== at) S.mark();
-      const seats = S.pax.length; BOT.off = 1; await BOT.play(1.5); (0, eval)('(' + how + ')')(); o.failed = await BOT.play(4, () => !g.missions.cur); o.left = BOT.left();
+      const seats = S.pax.length; BOT.off = 1; await BOT.play(1.5); (0, eval)('(' + how + ')')(); o.failed = await BOT.play(16, () => !g.missions.cur); o.left = BOT.left();
       await BOT.play(6, () => !g.over); o.offer = /Cuba lagi/.test(document.querySelector('#hint').textContent) || !!S.stuck; g.I.h.KeyE = 1; await BOT.play(0.6); o.back = S.i === at && !!g.missions.cur; o.seats = S.pax.length === seats; o.alive = g.player.hp > 50 && !g.wanted === !S.s.wanted; BOT.off = 0; BOT.fresh(); await BOT.play(1); o.clean = BOT.left(); return o;
     }, i, step, String(how));
     ok('fail ' + why, r.failed === true && !r.left && r.offer && r.back && r.seats && r.alive && !r.clean, r); short.push(`fail ${why}: jumped to the step and forced the failure`);

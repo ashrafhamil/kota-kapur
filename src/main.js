@@ -423,7 +423,7 @@ class Game {
       this.shake = Math.min(1, dv / 12);
       this.style.crash(dv);
       if (dv > 5) this.story.bark('langgar');
-      if (dv > 11) this.player.hurt((dv - 9) * 2.2);
+      if (dv > 11) this.player.hurt((dv - 9) * (this.story.ramming ? 0.9 : 2.2)); // ramming is the job sometimes
       for (const o of this.traffic.list)
         if (o.siren && o.pos.distanceTo(v.pos) < 6.5) {
           this.crime(0.25);
