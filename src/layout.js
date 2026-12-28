@@ -14,11 +14,11 @@ export function greenMap(city) {
   for (let n = 0; n < o.length; n++) { const s = S(n % W, (n / W) | 0); o[n] = s === 4 ? 255 : s === 0 || s === 3 ? 255 * Math.min(1, Math.max(0, (d[n] - 1.6) / 2.6)) : 0; }
   return { d: o, W, H, at: (x, z) => { const i = Math.floor((x - x0) / k), j = Math.floor((z - z0) / k); return i < 0 || j < 0 || i >= W || j >= H ? 1 : o[j * W + i] / 255; } };
 }
-export function layout(city, lamps, bays, green = greenMap(city)) {
+export function layout(city, lamps, bays, green = greenMap(city), taken = () => false) {
   const L = { trees: [], props: [], poles: [], spans: [], names: [], signs: [], drains: [], pits: [], taken: new Set() }, r = rng(77);
   const cells = new Map(), key = (x, z) => Math.floor(x / 6) * 4096 + Math.floor(z / 6), at = (x, z) => city.surface(x, z);
   const claim = (x, z, q, id = 1) => { const k = key(x, z); (cells.get(k) || cells.set(k, []).get(k)).push([x, z, q, id]); };
-  const free = (x, z, q) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const c of cells.get(key(x + i * 6, z + j * 6)) || []) if (hyp(c[0] - x, c[1] - z) < c[2] + q) return false; return true; };
+  const free = (x, z, q) => { if (taken(x, z)) return false; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const c of cells.get(key(x + i * 6, z + j * 6)) || []) if (hyp(c[0] - x, c[1] - z) < c[2] + q) return false; return true; };
   const ring = (x, z, q, bad, n = 10) => { for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; if (bad(at(x + Math.cos(a) * q, z + Math.sin(a) * q))) return false; } return true; };
   const dry = (s) => s === 1 || s === 3 || s === 5, wall = (s) => s === 5;
   const tops = new Map(), top = (x, z) => Math.floor(x / 18) * 4096 + Math.floor(z / 18), crown = (x, z, q) => { const k = top(x, z); (tops.get(k) || tops.set(k, []).get(k)).push([x, z, q]); };
@@ -125,12 +125,12 @@ export function layout(city, lamps, bays, green = greenMap(city)) {
   // round the greens: rain trees shoulder to shoulder, as on the Padang
   for (const g of city.green) {
     const p = g.o, area = Math.abs(p.reduce((s, a, i) => s + a[0] * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * a[1], 0)) / 2; if (area < 500) continue;
-    let d = 6; p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = hyp(b[0] - a[0], b[1] - a[1]); for (; d < l; d += area > 6000 ? 15.5 : 11) { const u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; for (const sg of [1, -1]) { const x = a[0] + u[0] * d - u[1] * 6 * sg, z = a[1] + u[1] * d + u[0] * 6 * sg; if (at(x, z) === 4) { best(area > 2500 ? ['rain0', 'rain1', 'flame0', 'angsana1'] : ['flame0', 'angsana1', 'frang0'], x, z); break; } } } d -= l; if (d < 0) d = 0; });
+    let d = 6; p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = hyp(b[0] - a[0], b[1] - a[1]); for (; d < l; d += area > 6000 ? 26 : 13) { const u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; for (const sg of [1, -1]) { const x = a[0] + u[0] * d - u[1] * 6 * sg, z = a[1] + u[1] * d + u[0] * 6 * sg; if (at(x, z) === 4) { best(area > 2500 ? ['rain0', 'rain1', 'flame0', 'angsana1'] : ['flame0', 'angsana1', 'frang0'], x, z); break; } } } d -= l; if (d < 0) d = 0; });
     // hibiscus hedge with gaps
     p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = hyp(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; for (let t = 1.2; t < l - 1; t += 1.95) { if (Math.floor((t + i * 7) / 17) % 3 === 0) continue; for (const sg of [1, -1]) { const x = a[0] + u[0] * t - u[1] * 1.1 * sg, z = a[1] + u[1] * t + u[0] * 1.1 * sg; if (at(x, z) === 4 && ring(x, z, 0.7, dry, 6) && free(x, z, 0.5)) { claim(x, z, 0.5); L.trees.push({ n: 'hedge0', x, z, s: 0.95 + r() * 0.12, yaw: Math.atan2(-u[1], u[0]), soft: 1 }); break; } } } });
   }
   // the station forecourt
-  for (let i = 0; i < 26; i++) { const a = 1.16 + (i - 13) * 0.115, d = 44 + (i % 3) * 17; best(i % 2 ? ['royal0'] : ['rain0', 'rain1', 'royal0'], STATION[0] + Math.sin(a) * d, STATION[1] + Math.cos(a) * d); }
+  for (let i = 0; i < 26; i++) { const a = 1.16 + (i - 13) * 0.115, d = 44 + (i % 3) * 17; best(i % 2 ? ['royal0'] : ['royal0', 'frang0'], STATION[0] + Math.sin(a) * d, STATION[1] + Math.cos(a) * d); }
   // the river: coconuts and bananas lean over the water
   for (const g of city.river) g.o.forEach((a, i) => { const b = g.o[(i + 1) % g.o.length], l = hyp(b[0] - a[0], b[1] - a[1]); if (l < 2) return; for (let t = r() * 5; t < l; t += 4.5 + r() * 5) for (const sg of [1, -1]) { const w = 2.6 + r() * 5, x = a[0] + ((b[0] - a[0]) * t - (b[1] - a[1]) * w * sg) / l, z = a[1] + ((b[1] - a[1]) * t + (b[0] - a[0]) * w * sg) / l; if (![0, 4, 2].includes(at(x, z)) || (at(x, z) === 2 && r() < 0.7)) continue; const k = r(); best(k < 0.3 ? ['coco0', 'coco1'] : k < 0.45 ? ['banana0'] : k < 0.62 ? ['rain1', 'angsana0', 'coco1'] : k < 0.78 ? ['flame0', 'angsana1'] : ['bush0'], x, z, { tight: 0.8 }); } });
   // the streets: big crowns where there is sky, slim ones where there is not
