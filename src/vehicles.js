@@ -438,7 +438,7 @@ export class Vehicle {
     for (const d of this.uC.dent.value) d.set(0, 0, 0, 0);
   }
   crash(dv) {
-    if (this.spec.bike && this.driver && dv > 6.5) this.G.thrown(this);
+    if (this.spec.bike && this.driver && dv > 6.5) this.G.thrown(this, null, dv);
     this.health = Math.max(0, this.health - (dv - 2) * 1.5 * (this.hero ? 0.8 : 1) * (1 - 0.22 * (this.mods?.armor || 0)));
     this.dirt = Math.min(1, (100 - this.health) / 90);
     const v = this.last || this.vel,
@@ -691,8 +691,13 @@ export class Traffic {
   }
   // driving distance from every junction to a place, shared by all the cars going there
   field(T) {
-    const F = this.fl;
-    if (F && performance.now() - F.t < 1200) return F.D;
+    // every destination keeps its own answer for a little while
+    const M = (this.fl ||= new Map()),
+      k = T.k || 'player',
+      F = M.get(k),
+      now = this.G.world.t;
+    if (F && now - F.t < 1.2) return F.D;
+    if (M.size > 24) M.clear();
     const q = city.nearest(T.x, T.z),
       D = new Float64Array(city.nodes.length).fill(1e9),
       into = (this.into ||= city.nodes.map((_, n) => city.arcs.filter((a) => a.b === n))),
@@ -703,7 +708,7 @@ export class Traffic {
       const n = open.shift();
       for (const a of into[n]) if (D[n] + a.len < D[a.a] - 0.01) ((D[a.a] = D[n] + a.len), open.push(a.a));
     }
-    this.fl = { t: performance.now(), D };
+    M.set(k, { t: now, D });
     return D;
   }
   spawn(type, arc, lane, s, ai = {}) {

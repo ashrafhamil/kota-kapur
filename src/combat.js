@@ -106,7 +106,7 @@ export class Combat {
     }
     if (I.hit('KeyC')) p.crouch = !p.crouch;
     if (I.hit('KeyR')) this.start();
-    p.aiming = !!I.mb[2] && !G.hud.big;
+    p.aiming = !!I.mb[2] && !G.hud.big && !G.story.lens;
     const click = I.click(0);
     if (!p.aiming) {
       if (click && p.punchT <= 0) G.punch();
@@ -164,7 +164,8 @@ export class Combat {
       this.bullet(o, d, w);
     }
     G.people.scare(p.pos.x, p.pos.z, 55);
-    if (!G.story.foes.length && !G.story.prey) G.crime(0.06 / (w.auto ? 3 : 1));
+    G.crime(0.06 / (w.auto ? 3 : 1));
+    G.story.heard();
     G.camPitch -= 0.006 + w.dmg * 0.00025;
     G.shake = Math.max(G.shake || 0, 0.12);
     if (this.mags[this.w] <= 0) this.start();
@@ -175,7 +176,7 @@ export class Combat {
     let t = hit ? hit.timeOfImpact : w.range,
       ped = null;
     for (const h of G.places.in ? G.places.in.people : G.people.peds) {
-      if (h.down) continue;
+      if (h.down || h.ally) continue;
       const c = new V3(h.pos.x, h.pos.y + 0.95, h.pos.z).sub(o),
         k = c.dot(d);
       if (k < 0 || k > t) continue;
@@ -199,7 +200,7 @@ export class Combat {
     const p = o.clone().addScaledVector(d, t);
     if (ped) {
       ped.hp -= w.dmg;
-      G.crime(ped.foe ? 0 : ped.cop ? 0.5 : 0.6 / (w.pellets || 1));
+      G.crime(ped.cop ? 0.5 : 0.6 / (w.pellets || 1), ped);
       if (ped.hp <= 0) ped.knock({ x: d.x * 3.2, y: 1.4, z: d.z * 3.2 }, 0.7);
       else ped.fear = ped.cop ? 0 : 14;
       return;
@@ -215,11 +216,11 @@ export class Combat {
       v.touched = true;
       v.health = Math.max(0, v.health - w.dmg * 0.36 * (1 - 0.22 * (v.mods?.armor || 0)));
       v.dirt = (100 - v.health) / 90;
-      if (v.ai && !v.siren) {
+      if (v.ai && !v.siren && !v.foe) {
         v.ai.panic = true;
         v.ai.cruise = 23;
       }
-      G.crime(v.siren ? 0.5 / (w.pellets || 1) : 0.15 / (w.pellets || 1));
+      G.crime(v.siren ? 0.5 / (w.pellets || 1) : 0.15 / (w.pellets || 1), v);
     }
   }
 
@@ -328,8 +329,10 @@ export class Combat {
   // one officer: run at the suspect, stop to shoot from three stars up, arrest at close range below that
   cop(h, dt) {
     const G = this.G,
-      p = G.player,
-      dx = p.pos.x - h.pos.x,
+      p = G.player;
+    // people in the story think for themselves; true means: carry on below, stand and shoot
+    if (h.brain && !h.brain(h, dt)) return;
+    const dx = p.pos.x - h.pos.x,
       dz = p.pos.z - h.pos.z,
       d = Math.hypot(dx, dz) || 1,
       w = h.foe ? (d < 42 || h.hp < 60 ? 3 : 0) : Math.ceil(G.wanted);
@@ -360,7 +363,7 @@ export class Combat {
       h.fire -= dt;
       if (h.fire <= 0) {
         h.fire = 0.55 + Math.random() * 0.9;
-        this.shootAt(h.gun.position.clone(), h.foe ? 0.2 : 0.42, 9);
+        this.shootAt(h.gun.position.clone(), h.foe ? 0.2 - 0.03 * (h.soft || 0) : 0.42, 9);
       }
     }
   }
@@ -402,7 +405,7 @@ export class Combat {
             }
             G.audio.door();
           }
-      if (w >= 4 && p.car && Math.hypot(p.car.vel.x, p.car.vel.z) > 9 && (this.bt -= dt) <= 0) this.bt = this.block(tgt) ? 24 : 1.5;
+      if (w >= 3 && p.car && Math.hypot(p.car.vel.x, p.car.vel.z) > 9 && (this.bt -= dt) <= 0) this.bt = this.block(tgt) ? 34 - w * 3 : 1.5;
       if (w >= 4 && !this.heli && (this.ht = (this.ht || 0) + dt) > 4) this.scramble();
     }
     if (this.heli) this.fly(dt, w);
@@ -449,7 +452,7 @@ export class Combat {
     const D = Math.hypot(at.x - v.pos.x, at.z - v.pos.z);
     if (D < 55 || (!G.hidden(at.x, at.z) && D < 85)) return false;
     const [fx, fz] = at.f,
-      m = Math.max(1, Math.min(Math.ceil(G.wanted) > 4 ? 3 : 2, Math.floor((at.w + 1.5) / 5)));
+      m = Math.max(1, Math.min(Math.ceil(G.wanted) - 2, Math.floor((at.w + 1.5) / 5)));
     let c = 0;
     for (let i = 0; i < m; i++) {
       const o = (i - (m - 1) / 2) * 5.2,

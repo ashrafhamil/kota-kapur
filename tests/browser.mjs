@@ -13,7 +13,7 @@ export async function launch({ args = [], draw = false, ...o } = {}) {
   // no address given: serve this checkout ourselves, only for as long as the browser is open
   let web; if (!process.env.URL) { const { createServer } = await import('vite'); web = await createServer({ logLevel: 'error', server: { port: 5200 + Math.floor(Math.random() * 700), hmr: false, watch: null } }); await web.listen(); process.env.URL = web.resolvedUrls.local[0]; }
   const b = await P.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), headless: true, protocolTimeout: T(180000), args: [...GPU, '--ignore-gpu-blocklist', '--mute-audio', ...args], ...o });
-  const open = b.newPage.bind(b); b.newPage = async () => { const p = await open(); p.setDefaultNavigationTimeout(T(30000)); if (software && !draw) await p.evaluateOnNewDocument(noDraw); return p; }; const close = b.close.bind(b); b.close = async () => { await close().catch(() => { }); await web?.close(); free(); }; return b;
+  const open = b.newPage.bind(b); b.newPage = async () => { const p = await open(); p.setDefaultNavigationTimeout(T(30000)); if ((software || process.env.NODRAW) && !draw) await p.evaluateOnNewDocument(noDraw); return p; }; const close = b.close.bind(b); b.close = async () => { await close().catch(() => { }); await web?.close(); free(); }; b.fresh = () => web?.moduleGraph.invalidateAll(); return b;
 }
 // Draws the first frame, so broken shaders still show up, then skips the rest.
 export const drawOnce = p => software && p.evaluateOnNewDocument(() => { const i = setInterval(() => { if (window.READY && window.G?.composer) { G.composer.render = () => { }; clearInterval(i); } }, 5); });

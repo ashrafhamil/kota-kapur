@@ -82,11 +82,12 @@ export class Pad {
       if (G.hud.big) I.mh[0] = 1;
       else tap('KeyE');
     }
-    if (hit(8)) tap(G.missions.cur && now[4] ? 'KeyX' : 'KeyM');
+    if (hit(8)) tap((G.missions.cur || G.story.stuck) && now[4] ? 'KeyX' : 'KeyM');
     if (hit(11)) tap('KeyV');
     if (v) {
       this.throttle = p.buttons[7].value - p.buttons[6].value;
       this.steer = -x * (0.45 + 0.55 * Math.abs(x));
+      K.ShiftLeft = now[1];
       K.Space = now[5] || (now[0] && !G.hud.big);
       if (hit(4)) tap('KeyQ');
       if (hit(10)) tap('KeyH');

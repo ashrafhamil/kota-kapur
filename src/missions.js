@@ -4,27 +4,19 @@ import { city, CURB } from './city.js';
 import { shop } from './spots.js';
 import { Human, PEDS } from './people.js';
 import { Vehicle } from './vehicles.js';
-const near = (a, b, r) => Math.hypot(a.x - b.x, a.z - b.z) < r,
-  FARES = 4;
-// a lap of the main roads: rough places, snapped to the road they are on
-const LAP = [
-  [-250, -300], [-90, -440], [160, -330], [430, -200], [610, 20], [420, 260], [180, 220], [-60, 330], [-240, 130],
-];
-const onRoad = ([x, z]) => {
-  const q = city.edges.filter((e) => e.r).reduce(
-    (b, e) => {
-      const n = e.path.near(x, z);
-      return n.d < b.d ? { d: n.d, e, s: n.s } : b;
-    },
-    { d: 1e9 },
-  );
-  return q.e.path.at(q.s);
-};
+import { LAP, onRoad } from './steps.js';
+import { MEDAL } from './story.js';
+import { near } from './gang.js';
+const FARES = 4;
 export class Missions {
   constructor(G) {
     this.G = G;
     this.cur = null;
-    this.done = JSON.parse(localStorage.getItem('kk_done') || '{}');
+    this.done = {};
+    try {
+      const d = JSON.parse(localStorage.getItem('kk_done'));
+      if (d && typeof d === 'object' && !Array.isArray(d)) this.done = d;
+    } catch {}
     this.route = null;
     const at = (x, z) => {
       const k = city.kerb(x, z);
@@ -36,6 +28,10 @@ export class Missions {
       { id: 'heat', name: 'Kasi Panas', c: '#ff4d4d', ...at(170, 190), pay: 1800, info: 'Naikkan kepanasan sampai tiga, lepas tu hilangkan diri.' },
       { id: 'boost', name: 'Tempahan Khas', c: '#5fb4ff', ...at(90, -60), pay: 3000, info: 'Bawa kereta sport ke bengkel Abang Lan. Jangan calar.' },
       { id: 'taxi', name: 'Syif Teksi', c: '#ffe066', ...at(-420, 40), pay: 1200, info: `${FARES} penumpang. Berhenti tepi mereka, jaga teksi tu.` },
+      // these are written as steps, like the story
+      { id: 'kopi', name: 'Kopi Penuh', c: '#d9a066', ...at(-20, 75), pay: 1100, info: 'Dua tempat, satu dulang. Jangan tumpah.', script: () => this.kopi() },
+      { id: 'foto', name: 'Poskad Ipoh', c: '#b9f0ff', ...at(-300, 20), pay: 1600, info: 'Empat gambar untuk Uncle Seng punya kalendar.', script: () => this.foto() },
+      { id: 'gang', name: 'Bersihkan Jalan', c: '#ff7a5c', ...at(300, 200), pay: 2200, info: 'Langgar lima kereta orang Rimau sebelum diorang langgar kau.', script: () => this.gang() },
     ];
     this.way = null;
     const g = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true);
@@ -71,6 +67,7 @@ export class Missions {
         this.starts.map((s) => ({ x: s.x, z: s.z, c: s.c, sq: 1 })),
         this.G.shop.blips(),
         this.G.story.blip(),
+        this.G.town.blips(),
       );
     return c.t ? [...w, { x: c.t.x, z: c.t.z, c: '#ffd23f' }] : w;
   }
@@ -100,7 +97,39 @@ export class Missions {
     this.gps();
     this.G.audio.blip(this.way ? 700 : 400);
   }
+  // ----- jobs written as steps -----
+  kopi() {
+    const a = city.kerbFrom({ x: -20, z: 75 }, 260, 420),
+      b = city.kerbFrom(a, 260, 420),
+      on = { careful: 'Kopi', time: 100, late: 'Kopi dah sejuk' };
+    return [
+      { drive: { x: a.x, z: a.z }, ...on, text: 'Hantar kopi ke pejabat pertama. Pusing perlahan' },
+      { drive: { x: b.x, z: b.z }, ...on, text: 'Dulang kedua, tempat kedua' },
+    ];
+  }
+  foto() {
+    const c = this.G.world.clock,
+      st = (x, z, y, r, text, say) => ({ photo: [{ x, z, y, range: r, wide: 0.985, say: ['seng', say] }], text });
+    return [
+      st(-567, -72, 14, [25, 95], 'Ambil gambar stesen keretapi', 'Cantik! Bulan Januari settle.'),
+      st(c.x, c.z, 13, [15, 90], 'Ambil gambar menara jam lama', 'Jam tu pernah lambat tiga minit. Uncle pun.'),
+      st(-200, -230, 1.6, [20, 130], 'Ambil gambar padang', 'Padang ini uncle jumpa auntie. Dia kejar bola.'),
+      st(150, 100, 4, [12, 90], 'Ambil gambar tepi sungai', 'Aiya, ada jari dalam gambar. Tak apa, nampak asli.'),
+    ];
+  }
+  gang() {
+    return [
+      { take: 'offroad', name: 'Pacuan pinjam', ...this.kerbOf('gang'), paint: 0x28583f, text: 'Naik pacuan empat roda' },
+      { wreck: 1, hunt: { total: 5, n: 2, every: 4, wait: 1.5 }, text: 'Langgar kereta Rimau sampai rosak' },
+    ];
+  }
+  kerbOf(id) {
+    const k = this.starts.find((s) => s.id === id).k;
+    return { x: k.x, z: k.z, yaw: k.yaw };
+  }
   start(s) {
+    if (s.script) return this.G.story.begin({ job: s.id, name: s.name, info: s.info, pay: s.pay, steps: s.script() });
+    this.G.town.quit();
     const G = this.G,
       c = (this.cur = { s, id: s.id, n: 0 });
     G.hud.big_(s.name, s.info, 'mis');
@@ -130,13 +159,16 @@ export class Missions {
     c.who?.remove();
     if (c.cab && !c.cab.dead) c.cab.keep = false;
     G.hud.obj('');
-    if (c.id === 'story') G.story.over(win);
+    G.hud.bar(null);
+    const r = c.run ? G.story.over(win) : { bonus: 0 };
     if (win) {
-      const n = c.id === 'story' ? c.pay : c.s.pay + Math.round((c.time || 0) * 8);
+      // going back to an old chapter pays a third
+      const n = c.run ? Math.round((c.pay * (r.half ? 0.33 : 1) + r.bonus) / 10) * 10 : c.s.pay + Math.round((c.time || 0) * 8);
       G.pay(n);
       if (c.id !== 'story') this.done[c.id] = (this.done[c.id] || 0) + 1;
       localStorage.setItem('kk_done', JSON.stringify(this.done));
-      G.hud.big_('Settle', '+RM' + n.toLocaleString('en-US'), 'win');
+      if (r.opts) G.hud.result(c.s.name, n, MEDAL[r.medal], r.opts, r.medal);
+      else G.hud.big_('Settle', '+RM' + n.toLocaleString('en-US'), 'win');
       G.audio.cash();
     } else G.hud.big_('Tak Jadi', why || '', 'bad');
     this.cool = 4;
@@ -213,13 +245,13 @@ export class Missions {
     if (!c) {
       if (!G.places.in)
         for (const s of this.starts)
-          if (near(p.pos, s, p.car ? 5.5 : 2) && !this.cool) {
+          if (!G.story.stuck && near(p.pos, s, p.car ? 5.5 : 2) && !this.cool) {
             this.hint = `<k>E</k> ${s.name}`;
             if (G.I.hit('KeyE')) this.start(s);
           }
       return;
     }
-    if (c.id === 'story') {
+    if (c.run) {
       if (!G.story.scene && G.I.hit('KeyX')) return this.end(false, 'Kau tarik diri');
       return G.story.run(dt);
     }
@@ -251,7 +283,7 @@ export class Missions {
       const v = p.car,
         have = !!v?.hero;
       // always one to find
-      if (!G.traffic.list.some((x) => x.hero && x.health > 35)) G.traffic.randomSpawn(30, 190, Math.random() < 0.5 ? 'concept' : 'hypercar');
+      if (!G.traffic.list.some((x) => x.hero && x.health > 35 && !x.slot)) G.traffic.randomSpawn(30, 190, Math.random() < 0.5 ? 'concept' : 'hypercar');
       if (have !== c.have) {
         c.have = have;
         this.target(have ? c.gar : null, 6);

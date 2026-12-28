@@ -75,7 +75,95 @@ export class Hud {
       $('#hint').style.opacity = t ? 1 : 0;
     }
   }
+  // ----- missions -----
+  put(id, html, show = !!html) {
+    const e = $(id);
+    this._p ||= {};
+    if (this._p[id] === html) return e;
+    this._p[id] = html;
+    if (html) e.innerHTML = this.keys(html);
+    e.classList.toggle('on', show);
+    return e;
+  }
+  // one bar at the top: a health, how suspicious somebody is, how much coffee is left
+  bar(label, k = 0, c = '#63b96b') {
+    if (!label) return this.put('#mbar', '');
+    const e = this.put('#mbar', `<span>${label}</span><div><i></i></div>`).querySelector('i');
+    e.style.width = Math.round(Math.min(1, Math.max(0, k)) * 100) + '%';
+    e.style.background = c;
+  }
+  // what somebody says while you play
+  sub(who, text, t, c) {
+    this.subT = who ? t : 0;
+    this.put('#sub', who ? `<b style="color:${c}">${who}</b>${text}` : '');
+  }
+  // a message on the phone
+  phone(who, text, c) {
+    this.phT = 9;
+    this.put('#phone', `<small>Mesej baru</small><b style="color:${c}">${who}</b><p>${text}</p>`);
+  }
+  // what earns a medal, for the first few seconds
+  opts(L) {
+    this.opT = L ? 16 : 0;
+    this.put('#opts', L?.length ? L.map((t) => `<div>${t}</div>`).join('') : '');
+  }
+  cut() {
+    this.sub(null);
+    this.put('#opts', '');
+    this.put('#phone', '');
+    this.combo('', 0, 0);
+  }
+  combo(name, cash, x) {
+    this.coT = name ? 2 : 0;
+    this.put('#combo', name ? `<b>${name}</b>${cash ? `<span>RM${cash}${x > 1 ? ' · x' + x : ''}</span>` : ''}` : '');
+  }
+  // the phone's camera
+  view(on, ok) {
+    $('#view').className = on ? (ok ? 'on ok' : 'on') : '';
+  }
+  snap() {
+    const f = $('#fade');
+    f.style.background = '#fff';
+    f.style.transition = 'none';
+    f.style.opacity = 0.9;
+    this.snT = 0.08;
+  }
+  // the dial of a safe: x where the needle is, c and w the part to stop it in
+  dial(d) {
+    const e = $('#dial');
+    e.className = d ? 'on' : '';
+    if (!d) return;
+    e.querySelector('i').style.cssText = `left:${(d.c - d.w) * 100}%;width:${d.w * 200}%`;
+    e.querySelector('u').style.left = d.x * 100 + '%';
+    const t = '●'.repeat(d.n) + '○'.repeat(d.of - d.n);
+    if (this._d !== t) e.querySelector('span').textContent = this._d = t;
+  }
+  result(name, cash, medal, L, k) {
+    this.reT = 7;
+    this.put(
+      '#result',
+      `<small>Bab selesai</small><h2>${name}</h2><b class="m${k}">${medal}</b>${L.map(([t, ok]) => `<div class="${ok ? 'ok' : ''}">${t}</div>`).join('')}<strong>+RM${cash.toLocaleString('en-US')}</strong>`,
+    );
+  }
+  fades(dt) {
+    for (const [t, id] of [
+      ['subT', '#sub'],
+      ['phT', '#phone'],
+      ['opT', '#opts'],
+      ['coT', '#combo'],
+      ['reT', '#result'],
+    ])
+      if (this[t] > 0 && (this[t] -= dt) <= 0) this.put(id, '');
+    if (this.snT > 0 && (this.snT -= dt) <= 0) {
+      const f = $('#fade');
+      f.style.transition = '';
+      f.style.opacity = 0;
+      this.blk = 0.3;
+    }
+    if (this.blk > 0 && (this.blk -= dt) <= 0) $('#fade').style.background = '';
+  }
   frame(dt) {
+    this.fades(dt);
     const G = this.G,
       p = G.player,
       v = p.car,
@@ -91,6 +179,9 @@ export class Hud {
       $('#heat').innerHTML = [1, 2, 3, 4, 5].map((i) => `<i class="${i <= st ? 'a' : ''}"></i>`).join('');
       $('#heat').className = st ? (G.evading ? 'ev' : 'on') : '';
     }
+    // fills up while nobody can see you; full means they give up
+    $('#cool').style.opacity = G.evading ? 1 : 0;
+    $('#cool i').style.width = (G.cool || 0) * 100 + '%';
     if ((this.nt = (this.nt || 0) - dt) <= 0) {
       this.nt = 0.5;
       const n = G.places.in ? G.places.in.p.name : city.street(p.pos.x, p.pos.z);
@@ -107,6 +198,8 @@ export class Hud {
       $('#cn').textContent = v.name;
       $('#ch i').style.width = v.health + '%';
       $('#ch').className = v.health < 30 ? 'low' : '';
+      $('#gas').style.display = G.style.tier && !v.spec.bike ? '' : 'none';
+      $('#gas i').style.width = G.style.gas * 100 + '%';
     }
     {
       const C = G.combat,
@@ -159,8 +252,9 @@ export class Hud {
     }
     for (const c of G.traffic.list)
       if (c.siren) dot(c.pos, performance.now() % 400 < 200 ? '#ff3a3a' : '#3a78ff', 4.5, true);
+      else if (c.foe && c.driver === 'npc') dot(c.pos, c === G.story.buddy ? '#63d08a' : '#ff5a4a', 4.5, c === G.story.prey);
       else if (c.hero && c.driver !== 'player') dot(c.pos, '#ffd75e', 3.5);
-    for (const h of G.people.peds) if (h.cop && !h.down && (h.foe || G.wanted > 0)) dot(h.pos, h.foe ? '#ff5a4a' : '#6aa0ff', 3);
+    for (const h of G.people.peds) if (h.cop && !h.down && (h.foe || G.wanted > 0)) dot(h.pos, h.ally ? '#63d08a' : h.foe ? '#ff5a4a' : '#6aa0ff', 3);
     if (G.combat.heli) dot(G.combat.heli.g.position, '#fff', 5, true);
     for (const m of G.missions.blips()) dot(m, m.c, 6, true, m.sq);
     x.save();
