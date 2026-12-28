@@ -25,7 +25,7 @@ export class Grass {
 }
 // ---------- hills ----------
 // Haze for things kilometres away: thinner than the street fog so the shapes stay readable, thicker near the ground.
-const HAZE = 'float hzA=vFogDepth*fogDensity,hzK=1.-exp(-hzA*mix(.62,.40,smoothstep(0.,260.,vWP.y))); gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,clamp(hzK,0.,.94));';
+const HAZE = 'float hzA=length(vWP-cameraPosition)*fogDensity,hzK=1.-exp(-hzA*mix(.62,.40,smoothstep(0.,260.,vWP.y))); gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,clamp(hzK,0.,.94));';
 const hazy = (m) => { const o = m.onBeforeCompile; m.onBeforeCompile = (s) => { o(s); s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', HAZE); }; return m; };
 export function karstMaterial() {
   const t = tex('karst.webp', true), n = tex('karst_nor.webp'); t.wrapS = t.wrapT = n.wrapS = n.wrapT = THREE.ClampToEdgeWrapping; for (const q of [t, n]) q.flipY = false;
