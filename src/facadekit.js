@@ -45,7 +45,7 @@ export function facadeMaterial() {
       vec2 W=abs(n0.y)>.6?vWP.xz:vec2(dot(vWP,wt),vWP.y); gU=(ly<2||ly==8)?W/(ly==1?3.2:ly==8?3.:2.6):vU; vec2 gx=dFdx(gU),gy=dFdy(gU); vec3 st=texture(aF,vec3(W.x*.31,W.y*.17,17.)).rgb;
       if(ly<18){ vec3 c=textureGrad(aF,vec3(gU,float(ly)),gx,gy).rgb,m=textureGrad(aN,vec3(gU,float(ly)),gx,gy).rgb; col*=c; gR=mix(.45,1.,m.b); gT=vec3(m.xy*2.-1.,0.); if(ly==4) gM=.35;
         // mould and rain marks: heaviest where the building says so
-        float g=vC.a,dr=st.r*.75+(st.g-.5)*.55+st.b*.55; col*=mix(vec3(1.),vec3(.40,.385,.335),smoothstep(1.08-g,1.55-g,dr)*.9); col*=.93+.13*st.b; }
+        float g=vC.a,dr=st.r*.75+(st.g-.5)*.55+st.b*.55; col*=mix(vec3(1.),vec3(.40,.385,.335),smoothstep(.95-g,1.65-g,dr)*.85); col*=.84+.16*st.b; }
       else if(ly==18){ col*=.92+.12*st.b; gR=.5; }
       else if(ly==20){ vec3 c=textureGrad(tSign,vU,gx,gy).rgb; col*=c*(.86+.2*st.b); gR=.42; gE+=c*night*.95; }
       else if(ly==21){ col*=mix(1.,.42,textureGrad(tSign,vU,gx,gy).r); }

@@ -2,7 +2,7 @@
 // views.json: [{ "name": "a", "at": [x, z, camYaw], "h": 16.5, "js": "optional", "wait": 2500 }]
 import fs from 'fs'; import { launch, T } from './browser.mjs';
 const [out, q, file] = process.argv.slice(2), V = JSON.parse(fs.readFileSync(file, 'utf8')); fs.mkdirSync(out, { recursive: true });
-const b = await launch({ draw: true, args: ['--window-size=1600,900'], defaultViewport: { width: 1600, height: 900 } }), p = await b.newPage(), log = new Set();
+const b = await launch({ draw: true, protocolTimeout: 900000, args: ['--window-size=1600,900'], defaultViewport: { width: 1600, height: 900 } }), p = await b.newPage(), log = new Set();
 p.on('console', (m) => ['error', 'warn'].includes(m.type()) && log.add(m.text().slice(0, 500))); p.on('pageerror', (e) => log.add('PAGEERR ' + e.message));
 p.setDefaultNavigationTimeout(T(120000)); p.setDefaultTimeout(T(120000)); await p.goto(process.env.URL + '?auto=1&fix=1&' + q); await p.waitForFunction('window.READY||window.ERR', { timeout: T(180000), polling: 200 });
 for (const v of V) {

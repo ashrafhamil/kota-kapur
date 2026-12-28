@@ -273,7 +273,7 @@ export class World {
       b.p.forEach((P, i) => {
         const Q = b.p[(i + 1) % b.p.length], { nx, nz, deep, l, trim } = r.wall[i], ux = (Q[0] - P[0]) / (l || 1), uz = (Q[1] - P[1]) / (l || 1);
         // two bands: the recessed ground floor, then the upper floors that hang over the five-foot way
-        for (const [y0, y1, d, s0, s1] of deep ? [[0, CURB + 3.9, 2.3, ...trim], [CURB + 3.9, r.top + 1, 0, 0, 0]] : [[0, r.top + 1, 0, 0, 0]]) {
+        for (const [y0, y1, d, s0, s1] of deep || trim[0] + trim[1] ? [[0, CURB + 3.9, deep ? 2.3 : 0, ...trim], [CURB + 3.9, r.top + 1, 0, 0, 0]] : [[0, r.top + 1, 0, 0, 0]]) {
           const o = tri.p.length / 3, ax = P[0] - nx * d + ux * s0, az = P[1] - nz * d + uz * s0, bx = Q[0] - nx * d - ux * s1, bz = Q[1] - nz * d - uz * s1;
           tri.p.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y1, az);
           tri.i.push(o, o + 1, o + 2, o, o + 2, o + 3);

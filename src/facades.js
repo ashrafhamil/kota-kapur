@@ -15,7 +15,7 @@ const pal = (...a) => a.map(lin);
 const LIME = pal(0xf3ead6, 0xf6f2e8, 0xefe2c4, 0xf4f1ea, 0xd3e4e6, 0xd2e4d6, 0xf0d6ca, 0xf3e4ae, 0xb9d8d2, 0xc9d3e8, 0xf0d2ae, 0xe6e4dc, 0xf7f5f0, 0xe9ddc9, 0xdfe6d4, 0xe3a48c, 0xb3c9ad, 0xe8c479, 0x9fc3cf);
 const TRIM = pal(0xf8f6f0, 0xf4eedf, 0xf8f6f0, 0xe9e4d8, 0xc9d8d0);
 const SHANG = pal(0xcfc6b4, 0xd8d2c4, 0xc2bcae, 0xe2dccd, 0xd9c9b0);
-const TIM = pal(0x2c5a49, 0x5d3a28, 0x3c6283, 0x7a2f2a, 0x54707a, 0x3f7f78, 0xe9e4d6, 0x8a8f86, 0x2f4638, 0x9c7a45);
+const TIM = pal(0x3d5c4e, 0x5d4334, 0x536a7a, 0x6e3a33, 0x66777a, 0x56807a, 0xd9d3c4, 0x8a8f86, 0x3a4a40, 0x8d7550);
 const MOD = pal(0xe9e6de, 0xdcd8cc, 0xcfd3d3, 0xefe8d8, 0xd9cdb9, 0xc3c7c6, 0xe7d9c8, 0xd6dfe2);
 const TILE = pal(0x8fb5b8, 0xd8c58a, 0xc9d6c4, 0xe8e6de, 0xb98a72, 0x7f9fbe);
 const METAL = pal(0x9aa0a2, 0x6f8a93, 0x7c8f7a, 0xb9b4a6, 0x5f6f7c, 0x8a5a48);
@@ -125,7 +125,7 @@ const leafUV = [0, 0, 1, 0, 1, 1, 0, 1];
 function shutters(f, d, h, o, tim, r) {
   const w = (h.t1 - h.t0) / 2, c = h.t0 + w, s = h.y1 - (h.rise || 0), q = r();
   if (h.rise) f.rect(h.t0, h.t1, s, h.y1, o - h.d, L.win, tim, { uv: [0, 0.1, 2, 0.6], ao: 0.7 }), f.rect(h.t0, h.t1, s - 0.04, s + 0.06, o - h.d + 0.03, L.wood, tim, { ao: 0.8 });
-  if (q < 0.42) { for (const x of [h.t0, c]) f.rect(x, x + w, h.y0, s, o - h.d + 0.02, L.leaf, tim, { uv: [0, 0, 1, 1], ao: [0.85, 0.68] }); return; }
+  if (q < 0.3) { for (const x of [h.t0, c]) f.rect(x, x + w, h.y0, s, o - h.d + 0.02, L.leaf, tim, { uv: [0, 0, 1, 1], ao: [0.85, 0.68] }); return; }
   f.rect(h.t0, h.t1, h.y0, s, o - h.d - 0.05, r() < 0.4 ? L.naco : L.win, [0.8, 0.79, 0.75], { uv: [0, 0, 2, 1], ao: 0.7 });
   for (const e of [0, 1]) {
     const a = q < 0.7 ? 0.25 + r() * 0.5 : 1.0 + r() * 0.75, ca = Math.cos(a) * w, sa = Math.sin(a) * w;
@@ -236,7 +236,7 @@ function shop(f, d, a, b, B, S, own, r, deep, trimL, trimR, solid) {
   const sw = Math.min(w * 0.88, 5.7), shaded = deep && own === undefined && r() < 0.2;
   if (w > 2.6 && (own !== undefined || r() < 0.88)) signboard(f, d, c, sw, y1 - 0.74, S.style === 'eclectic' ? 0.02 : 0, g.id, g.gl);
   if (shaded) { const z = r() < 0.5 ? L.rust : L.zinc; f.slope(a + 0.1, b - 0.1, 0, y1 - 0.8, 1.45, y1 - 1.2, z, W, { gr: 0.3 }); for (const t of [a + 0.3, b - 0.3]) d.sheet(t, 0, t + 0.02, 1.35, y1 - 1.22, y1 - 1.18, L.flat, DARK); }
-  else if (deep && r() < 0.22) { const cl = pick(pal(0x2f6db0, 0xc23b2e, 0x3d8a5a, 0xd8b64a, 0xe9e4d6), r); f.sheet(a + 0.3, -0.1, b - 0.3, -0.1, CURB + 1.5 + r() * 0.8, y1 - 0.8, L.zinc, cl, { ao: 0.9 }); }
+  else if (deep && r() < 0.22) { const cl = pick(pal(0x54789a, 0x9a4a40, 0x54806a, 0xc4ab62, 0xd9d4c6), r); f.sheet(a + 0.3, -0.1, b - 0.3, -0.1, CURB + 1.5 + r() * 0.8, y1 - 0.8, L.zinc, cl, { ao: 0.9 }); }
   if (B.l > 1 && r() < 0.2) blade(f, d, b - 0.32, y1 + 0.5, 0.1, Math.floor(r() * TALL.length));
   // upper floors
   for (let k = 0; k < B.l - 1; k++) {
@@ -253,28 +253,35 @@ function shop(f, d, a, b, B, S, own, r, deep, trimL, trimR, solid) {
 }
 
 // ----- blind and back walls -----
-function rear(f, d, B, col, r, party) {
-  const top = f.top, w = f.w;
+function rear(f, d, B, col, r, party, trimL = 0, trimR = 0) {
+  const top = f.top, w = f.w, y1 = CURB + G0, open = trimL + trimR > 0;
   d.col = col;
-  if (party || w < 2.4) { f.rect(0, w, CURB - 0.2, top, 0, L.plaster, col); f.box(0, w, top, top + 0.6, -0.2, 0, L.plaster, col, { gr: 0.2 }, 'fub'); return; }
+  f.dirt = d.dirt = 0.32;
+  // ground floor beside an arcade: a plain wall, with a beam over the way through
+  if (open) {
+    f.rect(trimL, w - trimR, CURB - 0.2, y1, 0, L.plaster, col);
+    for (const [a, b] of [[0, trimL], [w - trimR, w]]) if (b > a) f.rect(a, b, y1 - 0.75, y1, 0, L.plaster, col), f.back(a, b, y1 - 0.75, y1, -0.01, L.plaster, col, { ao: 0.6 }), f.down(a, b, -0.2, 0, y1 - 0.75, L.plaster, col, { ao: 0.6 });
+  }
+  const base = open ? y1 : CURB - 0.2;
+  if (party || w < 2.4) { f.rect(0, w, base, top, 0, L.plaster, col); f.box(0, w, top, top + 0.6, -0.2, 0, L.plaster, col, { gr: 0.2 }, 'fub'); return; }
   const blank = B.s === 0 && r() < 0.35, n = Math.max(1, Math.round(w / 4.2)), g = w / n, pc = pick(METAL, r), low = r() < 0.4;
   if (blank) {
-    f.rect(0, w, CURB - 0.2, top, 0, L.mossy, col, { gr: 0.05 });
+    f.rect(0, w, base, top, 0, L.mossy, col, { gr: 0.05 });
     if (w > 9 && r() < 0.6) { const s = Math.min(w * 0.7, 11), y = CURB + 3.4 + r() * 1.5; f.rect(w / 2 - s / 2, w / 2 + s / 2, y, y + s / 8, 0.012, L.sign, [0.72, 0.7, 0.66], { uv: signCell(Math.floor(r() * RND)), gl: 0 }); }
   } else for (let i = 0; i < n; i++) {
     const a = i * g, b = a + g, c = (a + b) / 2;
-    for (let k = 0; k < B.l; k++) {
+    for (let k = open ? 1 : 0; k < B.l; k++) {
       const y = k ? CURB + G0 + (k - 1) * FH : CURB, y1 = k ? y + FH : CURB + G0, q = r(), H = [];
       if (!k && q < 0.4) H.push({ t0: c - 0.55, t1: c + 0.55, y0: y, y1: y + 2.2, d: 0.14 }); else if (q < 0.82) { const s = r() < 0.7 ? 0.62 : 0.34, m = c + (r() - 0.5) * (g - 2.2) * 0.5; H.push({ t0: m - s, t1: m + s, y0: y + (s < 0.5 ? 1.8 : 1.1), y1: y + 2.5, d: 0.14 }); }
       f.wall(a, b, k ? y : y - 0.2, y1, 0, H, L.plaster, col);
       for (const h of H) {
-        if (h.y0 === y) f.rect(h.t0, h.t1, h.y0, h.y1, -0.12, L.roller, pc, { ao: 0.8 }); else { f.rect(h.t0, h.t1, h.y0, h.y1, -0.14, r() < 0.6 ? L.naco : L.win, [0.6, 0.6, 0.57], { uv: [0, 0, h.t1 - h.t0 > 1 ? 2 : 1, 1], ao: 0.75 }); if (!k) d.rect(h.t0, h.t1, h.y0, h.y1, -0.02, L.flat, DARK, { uv: [0, 0, 1, 1] }, 0); sill(d, h, 0, CON); }
+        if (h.y0 === y) f.rect(h.t0, h.t1, h.y0, h.y1, -0.12, L.roller, pc, { ao: 0.8 }); else { f.rect(h.t0, h.t1, h.y0, h.y1, -0.14, r() < 0.6 ? L.naco : L.win, [0.6, 0.6, 0.57], { uv: [0, 0, h.t1 - h.t0 > 1 ? 2 : 1, 1], ao: 0.75 }); if (!k) f.rect(h.t0, h.t1, h.y0, h.y1, -0.05, L.grille, [0.3, 0.32, 0.3], { ao: 0.8 }); sill(d, h, 0, CON); }
         d.box(h.t0 - 0.15, h.t1 + 0.15, h.y1 + 0.05, h.y1 + 0.13, 0, 0.45, L.conc, CON, { gr: 0.2 });
       }
       if (k && r() < 0.35) aircon(d, c + (r() - 0.5) * (g - 1.4), y + 0.2, 0, r);
     }
-    if (r() < 0.55) { const t = a + 0.25; pipe(d, t, 0, CURB, top - 0.2, r() < 0.4 ? [0.28, 0.2, 0.16] : PVC); if (r() < 0.6) pipe(d, t + 0.22, 0, CURB, top - 0.9 - r() * 3); }
-    if (low && r() < 0.4) f.slope(a + 0.2, b - 0.2, 0, CURB + 3, 1.3, CURB + 2.6, r() < 0.6 ? L.rust : L.zinc, W, { gr: 0.3 });
+    if (r() < 0.55) { const t = a + 0.25; pipe(d, t, 0, open ? y1 : CURB, top - 0.2, r() < 0.4 ? [0.28, 0.2, 0.16] : PVC); if (r() < 0.6) pipe(d, t + 0.22, 0, open ? y1 : CURB, top - 0.9 - r() * 3); }
+    if (low && !open && r() < 0.4) f.slope(a + 0.2, b - 0.2, 0, CURB + 3, 1.3, CURB + 2.6, r() < 0.6 ? L.rust : L.zinc, W, { gr: 0.3 });
     if (r() < 0.3) plant(d, c, CURB + 2 + r() * (top - 4), 0, r, 1.2);
   }
   if (!blank) for (let k = 1; k < B.l; k++) { const y = CURB + G0 + (k - 1) * FH; f.box(0, w, y - 0.08, y + 0.06, 0, 0.05, L.plaster, col, { gr: 0.2 }, 'fud'); }
@@ -359,7 +366,7 @@ function tiled(M, P, top, eave, tone, layer, walls) {
   for (let i = 1; i < n; i++) {
     const t = i / n; if (t < ins || t > 1 - ins) continue;
     for (const [a, b] of [[Q[0], Q[1]], [Q[3], Q[2]]]) {
-      const p = mix(a, b, t), q = mix(R1, R2, (t - ins) / (1 - 2 * ins)), x = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], h = 0.32, c = [0.8, 0.77, 0.7], z = 0.11, V = (e, y, s2) => [e[0] + x[0] * s2, y, e[1] + x[1] * s2], uv = [0, 0, 1, 0, 1, 1, 0, 1];
+      const p = mix(a, b, t), q = mix(R1, R2, (t - ins) / (1 - 2 * ins)), x = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], h = 0.26, c = [0.5, 0.47, 0.42], z = 0.1, V = (e, y, s2) => [e[0] + x[0] * s2, y, e[1] + x[1] * s2], uv = [0, 0, 1, 0, 1, 1, 0, 1];
       for (const s2 of [z, -z]) { const f = [V(p, y0, s2), V(q, y0 + rise, s2), V(q, y0 + rise + h, s2), V(p, y0 + h, s2)]; M.face(f, [x[0] * Math.sign(s2), 0, x[1] * Math.sign(s2)], uv, L.plaster, c, 1, 0.7); M.face([...f].reverse(), [x[0] * Math.sign(s2), 0, x[1] * Math.sign(s2)], uv, L.plaster, c, 1, 0.7); }
       const f = [V(p, y0 + h, z), V(q, y0 + rise + h, z), V(q, y0 + rise + h, -z), V(p, y0 + h, -z)]; M.face(f, [0, 1, 0], uv, L.plaster, c, 1, 0.75); M.face([...f].reverse(), [0, 1, 0], uv, L.plaster, c, 1, 0.75);
     }
@@ -383,8 +390,8 @@ function survey(b, front) {
     const B = P[(i + 1) % n], l = hyp(B[0] - A[0], B[1] - A[1]), nx = (B[1] - A[1]) / (l || 1), nz = -(B[0] - A[0]) / (l || 1), face = l > 3.2 && !b.w && front((A[0] + B[0]) / 2 + nx, (A[1] + B[1]) / 2 + nz) < 9.5;
     return { A, B, l, nx, nz, face, deep: face && b.s === 0 && n < 40 && l > 4, party: [0.2, 0.5, 0.8].every((t) => city.surface(A[0] + (B[0] - A[0]) * t + nx * 1.3, A[1] + (B[1] - A[1]) * t + nz * 1.3) === 5) };
   });
-  // where two arcades meet at a corner the inner walls stop short, so you can walk round: [at the start, at the end]
-  for (const [i, q] of wall.entries()) q.trim = [wall[(i + n - 1) % n], wall[(i + 1) % n]].map((p) => (q.deep && p.deep && Math.abs(p.nx * q.nx + p.nz * q.nz) < 0.4 ? FIVE : 0));
+  // the ground floor stops short of an arcade it runs into, so you can walk along the whole row and round corners: [at the start, at the end]
+  for (const [i, q] of wall.entries()) q.trim = [wall[(i + n - 1) % n], wall[(i + 1) % n]].map((p) => (p.deep && q.l > 5.2 && Math.abs(p.nx * q.nx + p.nz * q.nz) < 0.4 ? FIVE : 0));
   return wall;
 }
 // Builds one footprint: M takes the shell, D the detail, either may be missing. `front(x,z)` says how far a point is from the nearest carriageway edge.
@@ -397,7 +404,7 @@ export function building(b, M, D, front, solid, far) {
     if (q.l < 0.3) return;
     const id = (b.i + i * 7) % 251, f = new (far ? FarFace : Face)(M, q.A, q.B, top, old ? 0.2 : 0.12, id), d = new Face(D, q.A, q.B, top, old ? 0.2 : 0.12, id), r = rng(b.i + i * 7919);
     if (b.w) return worship(f, d, b, S, r);
-    if (old && !q.face) return rear(f, d, b, dim(R() < 0.6 ? hue : [0.86, 0.84, 0.78], 0.92), r, q.party);
+    if (old && !q.face) return rear(f, d, b, dim(R() < 0.6 ? hue : [0.86, 0.84, 0.78], 0.86), r, q.party, q.trim[1], q.trim[0]);
     if (b.s === 1) return q.party ? rear(f, d, b, S.col, r, true) : block(f, d, b, S, r, q.face ? { i } : null, solid);
     if (b.s === 2) return house(f, d, b, S, r, q.face);
     const bays = Math.max(1, Math.round(q.l / 5.6)), w = q.l / bays;
