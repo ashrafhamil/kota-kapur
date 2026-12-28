@@ -7,32 +7,33 @@ import { loadModel } from './assets.js';
 import { patch, tex } from './materials.js';
 import MARKS from './marks.json';
 const SIGNS = ['STESEN KERETAPI IPOH', 'DEWAN BANDARAN IPOH', 'BANK LEMBAH TIMAH', 'BANK PELANGI TIMUR', 'KELAB PADANG IPOH'];
+const GHOST = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); // draws nothing, still throws a shadow
 const FAR = { square: 330, letters: 260, club: 700 }; // small things stop being drawn
 
 // One material for all of them. Corner data: colour (square root), shade, surface type, glow, and 0..1 across doors and windows.
 function markMaterial(t, scale, off) {
   const m = patch(new THREE.MeshStandardMaterial({ roughness: 0.86, vertexColors: true }), {
     key: 'mark',
-    uniforms: { tPl: t.d, tPn: t.n, uS: { value: scale }, uOff: { value: off } },
-    pars: `uniform sampler2D tPl,tPn; varying vec4 vMk; varying vec3 vL,vLN; float ty,roughnessFactorM,metalM; vec2 wU; vec3 gN;
+    uniforms: { tPl: t.d, tPn: t.n, tLf: t.l, uS: { value: scale }, uOff: { value: off } },
+    pars: `uniform sampler2D tPl,tPn,tLf; varying vec4 vMk; varying vec3 vL,vLN; float ty,roughnessFactorM,metalM; vec2 wU; vec3 gN;
       bool is(float t){ return abs(ty-t)<.5; }`,
     map: `ty=floor(vMk.x+.5); float ao=vColor.a; vec3 ln=normalize(vLN),al=abs(ln); wU=al.y>.62?vL.xz:al.x>al.z?vL.zy:vL.xy; gN=vec3(0.,0.,1.);
       float px=length(fwidth(wU)),nr=smoothstep(.09,.02,px); vec3 c=vec3(1.); roughnessFactorM=.86; metalM=0.;
-      if(is(1.)){ c=vec3(.13,.16,.175)/max(vec3(.02),vColor.rgb*vColor.rgb); roughnessFactorM=.07; metalM=1.; }
+      if(is(1.)){ c=vec3(.33,.39,.42)/max(vec3(.02),vColor.rgb*vColor.rgb); roughnessFactorM=.07; metalM=1.; }
       else if(is(2.)){ float v=vMk.w/255.*30.,u=vMk.z/255.,f=fract(v),st=step(.09,abs(u-.5))*step(abs(u-.5),.43)*step(.03,abs(vMk.w/255.-.5))*step(vMk.w,240.)*step(12.,vMk.w); float k=smoothstep(.12,.03,fwidth(v)*.25); c*=mix(1.,mix(.72,.30+1.0*f,k),st); gN=normalize(vec3(0.,(f-.5)*1.1*st*k,1.)); c*=.75+.5*vns(wU*vec2(3.,.8)); roughnessFactorM=.62; }
       else if(is(3.)){ vec2 q=vec2(al.x>al.z?vL.z:vL.x,vL.y); if(al.y>.995) q=vL.xz; q/=vec2(.24,.15); q.x+=.5*mod(floor(q.y),2.); vec2 f=fract(q); float k=smoothstep(.5,.12,fwidth(q.x)+fwidth(q.y)); c*=mix(1.,(.55+.6*f.y)*(.72+.42*sin(f.x*3.1416)),k); c*=.68+.62*h21(floor(q))*mix(.45,1.,k); float ms=smoothstep(.5,.8,vns(vL.xz*.5)*.7+vns(vL.xz*2.7)*.4); c=mix(c,vec3(.45,.55,.42),ms*.45); gN=normalize(vec3(cos(f.x*3.1416)*.5*k,-.25*k,1.)); }
       else if(is(4.)){ roughnessFactorM=.3; metalM=.92; c*=1.05; }
-      else if(is(5.)){ vec2 q=wU/vec2(.6,.6); vec2 f=abs(fract(q)-.5); float j=smoothstep(.5,.485,max(f.x,f.y)); c*=(.72+.4*h21(floor(q)))*mix(1.,mix(.6,1.,j),nr); c*=.82+.36*vns(wU*7.); roughnessFactorM=.72; }
-      else if(is(6.)){ c*=.72+.45*vns(vL.xy*5.+vL.z*4.); c*=mix(vec3(.42,.36,.34),vec3(1.),smoothstep(.15,.7,ao)); roughnessFactorM=.7; }
-      else if(is(8.)){ float a=vns(wU*22.),b=vns(wU*6.+3.); c*=mix(.8,.35+1.3*a,nr)*(.75+.5*b); gN=normalize(vec3((a-.5)*1.4*nr,(b-.5)*1.2*nr,1.)); roughnessFactorM=.8; }
+      else if(is(5.)){ vec2 q=wU/vec2(.6,.6); vec2 f=abs(fract(q)-.5); float j=smoothstep(.5,.485,max(f.x,f.y)); c*=(.87+.18*h21(floor(q)))*mix(1.,mix(.6,1.,j),nr); c*=.55+.8*texture2D(tPl,wU*.4).g; roughnessFactorM=.72; }
+      else if(is(6.)){ c*=.72+.45*vns(vL.xy*5.+vL.z*4.); c*=mix(vec3(.55,.48,.45),vec3(1.),smoothstep(.05,.6,ao)); roughnessFactorM=.7; }
+      else if(is(8.)){ float a=dot(texture2D(tLf,wU*.9).rgb,vec3(3.,5.,1.)),b=dot(texture2D(tLf,wU*.23+.4).rgb,vec3(1.5,2.5,.5)); c*=(.10+.62*a)*(.6+.7*b); gN=normalize(vec3((a-.45)*1.1*nr,(b-.4)*1.1*nr,1.)); roughnessFactorM=.8; }
       else if(is(9.)){ c=vec3(1.); roughnessFactorM=.3; }
       else if(is(11.)) roughnessFactorM=.42;
       else if(is(12.)){ vec2 q=wU/.17; c*=mix(1.,.88+.2*h21(floor(q)),nr); float s=vns(vec2(wU.x*1.6,wU.y*.35)); c*=1.-.16*smoothstep(.5,.9,s); roughnessFactorM=.36; }
       else {
         // lime plaster: the photographed surface, hairline streaks below ledges, dirt in corners and at the foot of the wall
-        vec3 pl=texture2D(tPl,wU*.31).rgb; c=mix(vec3(1.),pl*1.42,.85); float up=step(al.y,.6);
-        float s=vns(vec2(wU.x*5.5,wU.y*.42))*vns(vec2(wU.x*1.3,wU.y*.9)+11.); c*=mix(vec3(1.),vec3(.66,.61,.53),smoothstep(.26,.62,s)*.55*up); c*=.90+.16*vns(wU*.21);
-        c*=mix(vec3(.60,.54,.46),vec3(1.),smoothstep(.10,.62,ao)); c*=mix(vec3(.74,.69,.60),vec3(1.),smoothstep(0.,1.5,vL.y+.5*vns(wU*1.7))); if(al.y>.6&&ln.y>0.) c*=vec3(.78,.76,.71);
+        vec3 pl=texture2D(tPl,wU*.31).rgb; c=mix(vec3(1.),pl*1.72,.8); float up=step(al.y,.6);
+        float s=vns(vec2(wU.x*5.5,wU.y*.42))*vns(vec2(wU.x*1.3,wU.y*.9)+11.); c*=mix(vec3(1.),vec3(.66,.61,.53),smoothstep(.28,.66,s)*.34*up); c*=.90+.16*vns(wU*.21);
+        c*=mix(vec3(.72,.67,.58),vec3(1.),smoothstep(.02,.45,ao)); c*=mix(vec3(.82,.78,.70),vec3(1.),smoothstep(0.,1.3,vL.y+.5*vns(wU*1.7))); if(al.y>.6&&ln.y>0.) c*=vec3(.78,.76,.71);
         if(is(7.)){ float r=wU.y/.46,row=floor(r); vec2 f=vec2(fract(wU.x/.98+.5*mod(row,2.)),fract(r)); float j=smoothstep(0.,.07,f.y)*smoothstep(1.,.93,f.y)*max(smoothstep(0.,.03,f.x)*smoothstep(1.,.97,f.x),0.); c*=mix(.93,mix(.55,1.,j),smoothstep(.2,.03,px)); gN.y+=(smoothstep(.12,.0,f.y)-smoothstep(.88,1.,f.y))*.55*nr; }
         if(is(10.)){ float f=abs(fract((al.x>al.z?vL.z:vL.x)/.34)-.5)*2.; c*=mix(.72,mix(.18,1.,smoothstep(.5,.35,f)),smoothstep(.35,.1,px)); }
       }
@@ -45,7 +46,7 @@ function markMaterial(t, scale, off) {
       else {
         totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.70,.40)*gl*uNight*1.15*(.35+.65*ao);
         // floodlights on the ground, one every six metres, and softer ones up on the roof for domes and towers
-        if((ty<.5||ty>5.5)&&!is(8.)&&!is(11.)&&gl<.05){ float h=vL.y,s=al.x>al.z?vL.z:vL.x; float ds=(fract(s/6.)-.5)*6.,w=.7+h*.34; float cone=exp(-ds*ds/(w*w))*exp(-max(0.,h-2.)*.085)*smoothstep(-.4,1.2,h); float roof=smoothstep(11.,14.,h)*(.30+.45*clamp(.55-normalize(vLN).y,0.,1.)); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.74,.45)*uNight*(cone*.95*(1.-al.y*.7)+.10+roof)*(.25+.75*ao); }
+        if((ty<.5||ty>5.5||is(2.))&&!is(8.)&&!is(11.)&&gl<.05){ float h=vL.y,s=al.x>al.z?vL.z:vL.x; float ds=(fract(s/6.)-.5)*6.,w=.7+h*.34; float cone=exp(-ds*ds/(w*w))*exp(-max(0.,h-2.)*.085)*smoothstep(-.4,1.2,h); float roof=smoothstep(11.,14.,h)*(.30+.45*clamp(.55-normalize(vLN).y,0.,1.)); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.74,.45)*uNight*(cone*.72*(1.-al.y*.7)+.08+roof*.85)*(.35+.65*ao); }
       } }`,
   });
   const o = m.onBeforeCompile;
@@ -53,7 +54,7 @@ function markMaterial(t, scale, off) {
     o(s);
     // vL is the place on the building in metres, whatever way the building faces
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mk; varying vec4 vMk; varying vec3 vL,vLN; uniform float uS; uniform vec3 uOff;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMk=mk; vLN=normal; vL=position*uS+uOff;');
-    s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=vColor.a; reflectedLight.indirectSpecular*=vColor.a*vColor.a;');
+    s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '{ float o=is(1.)?1.:.28+.72*vColor.a; reflectedLight.indirectDiffuse*=o; reflectedLight.indirectSpecular*=o*o; }');
   };
   return m;
 }
@@ -110,7 +111,7 @@ export class Landmarks {
   }
   build() {
     const { w } = this, C = w.R.ColliderDesc, scene = w.scene;
-    this.tex = { d: { value: tex('white_plaster_02_diff.webp', true) }, n: { value: tex('white_plaster_02_nor.webp') } };
+    this.tex = { d: { value: tex('white_plaster_02_diff.webp', true) }, n: { value: tex('white_plaster_02_nor.webp') }, l: { value: tex('leafy_grass_diff.webp', true) } };
     for (const e of this.list) for (const [x, y, z, a, b, c, yaw] of e.solids) {
       const [X, Z] = this.place(e, x, z);
       w.fixed(C.cuboid(a, b, c).setTranslation(X, CURB + y, Z).setRotation(yq(e.yaw + yaw)));
@@ -141,7 +142,10 @@ export class Landmarks {
     o.position.set(q[0], CURB + p.y, q[1]);
     o.rotation.y = e.yaw;
     o.scale.setScalar(k);
-    o.castShadow = o.receiveShadow = true;
+    // the light model throws the shadow for both
+    o.castShadow = lod === 'lo';
+    o.receiveShadow = true;
+    o.userData.m = m;
     o.visible = false;
     this.w.scene.add(o);
     o.updateMatrixWorld();
@@ -159,7 +163,9 @@ export class Landmarks {
       const near = e.hi && d < (e.near ? 95 : 80);
       e.near = near;
       if (e.hi) e.hi.visible = near;
-      if (e.lo) e.lo.visible = !near && d < e.far;
+      if (!e.lo) continue;
+      e.lo.visible = d < e.far;
+      e.lo.material = near ? GHOST : e.lo.userData.m;
     }
   }
   dials(k) {
