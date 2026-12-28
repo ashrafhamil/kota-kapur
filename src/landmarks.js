@@ -159,13 +159,14 @@ export class Landmarks {
   }
   // near model close by, light one far off
   update(cam) {
+    const R = (window.G?.q?.scale ?? 1) < 1 ? 45 : 80; // metres; shorter on the lighter settings
     for (const e of this.list) {
       const d = this.dist(e, cam.x, cam.z);
       if (d < 260 && !e.asked && e.lo) {
         e.asked = true;
         this.busy = (this.busy || Promise.resolve()).then(() => this.load(e, 'hi')).catch((x) => console.warn('landmark', e.name, x));
       }
-      const near = e.hi && d < (e.near ? 95 : 80);
+      const near = e.hi && d < (e.near ? R + 12 : R);
       e.near = near;
       if (e.hi) e.hi.visible = near;
       if (!e.lo) continue;
