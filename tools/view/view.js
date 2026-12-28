@@ -19,7 +19,7 @@ const Q = new URLSearchParams(location.search), num = (k, d) => (Q.get(k) || d).
   r.info.autoReset = false;
   setCity(await (await fetch('assets/city/ipoh.json')).json());
   const [na, pr] = await Promise.all([loadModel('assets/city/nature.glb'), loadModel('assets/city/props.glb')]);
-  const A = { nature: na.scene, props: pr.scene, leaf: tex('leaf_broad.png', true), palm: tex('leaf_palm.png', true) };
+  const A = { nature: na.scene, props: pr.scene, leaf: tex('leaves.webp', true) };
   const t0 = performance.now(), w = new World(scene, R, new R.World({ x: 0, y: -14, z: 0 }));
   await w.build(A);
   window.BUILD = Math.round(performance.now() - t0);

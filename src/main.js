@@ -153,11 +153,10 @@ class Game {
     for (const q of [this.clinic, this.lockup]) ((q.x = q.px), (q.z = q.pz));
     A.nature = na.scene;
     A.props = pr.scene;
-    A.leaf = tex('leaf_broad.png', true);
-    A.palm = tex('leaf_palm.png', true);
+    A.leaf = tex('leaves.webp', true);
     prog(0.95, 'Membina Ipoh');
     await new Promise((f) => setTimeout(f, 30));
-    this.world = new World(this.scene, R, this.phys);
+    this.world = new World(this.scene, R, this.phys, this.q);
     await this.world.build(A);
     this.sky = new SkySystem(this.scene, r, this.q);
     this.sky.city = this.world.light;

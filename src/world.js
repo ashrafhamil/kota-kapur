@@ -5,6 +5,9 @@ import { city, CURB, WATER, BED, rng } from './city.js';
 import * as M from './materials.js';
 import { CityLight } from './bake.js';
 import { Mesher, building, facadeMaterial, signMaterial } from './facades.js';
+import { loadModel } from './assets.js';
+import { layout, greenMap } from './layout.js';
+import { Grass, karstMaterial, hills, ranges, suburbs, propMaterial, drainMaterial, signs } from './green.js';
 const V3 = THREE.Vector3,
   _m = new THREE.Matrix4(),
   UP = new V3(0, 1, 0);
@@ -22,18 +25,31 @@ class Batch {
     this.geos.push(g);
     return this.geos.length - 1;
   }
-  add(hi, lo, m, col, lodD = 95, maxD = 1e9) {
+  // far: a flat picture that turns to the camera beyond farD (null: nothing is drawn there)
+  add(hi, lo, m, col, lodD = 95, maxD = 1e9, far, farD = 1e9) {
     const s = this.geos[hi].boundingSphere,
       c = s.center.clone().applyMatrix4(m),
-      e = { hi, lo, m, col, lodD, maxD, x: m.elements[12], z: m.elements[14], c, r: s.radius * m.getMaxScaleOnAxis() };
+      e = { hi, lo, m, col, lodD, maxD, far, farD, x: m.elements[12], z: m.elements[14], c, r: s.radius * m.getMaxScaleOnAxis() };
     this.inst.push(e);
     return e;
   }
   build(scene) {
-    const n = this.geos.map(() => 0);
+    const n = this.geos.map(() => 0),
+      cells = new Map();
+    // squares of 48 m, so most of the city is skipped without looking at each copy
+    for (const e of this.inst) {
+      const k = Math.floor(e.x / 48) * 4096 + Math.floor(e.z / 48);
+      (cells.get(k) || cells.set(k, []).get(k)).push(e);
+    }
+    this.cells = [...cells.values()].map((l) => {
+      const x = (Math.floor(l[0].x / 48) + 0.5) * 48, z = (Math.floor(l[0].z / 48) + 0.5) * 48;
+      return { l, x, z, y: l.reduce((a, e) => a + e.c.y, 0) / l.length, r: Math.max(...l.map((e) => Math.hypot(e.c.x - x, e.c.z - z) + e.r)), maxD: Math.max(...l.map((e) => e.maxD)) };
+    });
+    for (const c of this.cells) c.r += Math.max(...c.l.map((e) => Math.abs(e.c.y - c.y)));
     for (const e of this.inst) {
       n[e.hi]++;
       if (e.lo != null && e.lo !== e.hi) n[e.lo]++;
+      if (e.far != null && e.far !== e.hi) n[e.far]++;
     }
     this.ims = this.geos.map((g, i) => {
       const m = new THREE.InstancedMesh(g, this.mat, Math.max(1, n[i]));
@@ -50,35 +66,52 @@ class Batch {
       return m;
     });
   }
-  cull(cam, planes, shR, far = 1) {
+  cull(cam, planes, shR, vf = 1) {
     for (const m of this.ims) m.count = 0;
     const cx = cam.x,
       cz = cam.z;
-    for (const e of this.inst) {
-      if (e.dead) continue;
-      const d = Math.hypot(e.x - cx, e.z - cz) / far;
-      if (d > e.maxD) continue;
-      const c = e.c,
-        r = e.r + 5;
-      let vis = this.shadow && d * far < shR + e.r;
-      if (!vis) {
-        vis = true;
-        for (const p of planes)
-          if (p.normal.x * c.x + p.normal.y * c.y + p.normal.z * c.z + p.constant < -r) {
-            vis = false;
-            break;
-          }
+    for (const q of this.cells) {
+      const D = Math.hypot(q.x - cx, q.z - cz);
+      if (D - 34 > q.maxD * vf) continue;
+      // 1: every copy is inside the view, 0: some may be, and squares wholly outside it are left out
+      let all = 1;
+      for (const p of planes) {
+        const h = p.normal.x * q.x + p.normal.y * q.y + p.normal.z * q.z + p.constant;
+        if (h < -q.r - 5) { all = -1; break; }
+        if (h < q.r) all = 0;
       }
-      if (!vis) continue;
-      const m = this.ims[d < e.lodD ? e.hi : (e.lo ?? e.hi)],
-        i = m.count++;
-      m.instanceMatrix.array.set(e.m.elements, i * 16);
-      if (e.col) {
-        const k = m.instanceColor.array,
-          q = i * 3;
-        k[q] = e.col.x;
-        k[q + 1] = e.col.y;
-        k[q + 2] = e.col.z;
+      if (all < 0 && !(this.shadow && D < shR + q.r)) continue;
+      for (const e of q.l) {
+        if (e.dead) continue;
+        const dw = Math.hypot(e.x - cx, e.z - cz), d = dw / vf;
+        const far = d > e.farD;
+        if (d > e.maxD || (far && e.far == null)) continue;
+        const c = e.c,
+          r = e.r + 5;
+        let vis = all > 0 || (this.shadow && dw < shR + e.r);
+        if (!vis) {
+          vis = true;
+          for (const p of planes)
+            if (p.normal.x * c.x + p.normal.y * c.y + p.normal.z * c.z + p.constant < -r) {
+              vis = false;
+              break;
+            }
+        }
+        if (!vis) continue;
+        const m = this.ims[far ? e.far : d < e.lodD ? e.hi : (e.lo ?? e.hi)],
+          i = m.count++;
+        if (far) {
+          const M = m.instanceMatrix.array, j = i * 16, E = e.m.elements, q = E[5], k = q / (dw || 1), S = (cx - e.x) * k, C = (cz - e.z) * k;
+          M[j] = C; M[j + 1] = 0; M[j + 2] = -S; M[j + 3] = 0; M[j + 4] = 0; M[j + 5] = q; M[j + 6] = 0; M[j + 7] = 0;
+          M[j + 8] = S; M[j + 9] = 0; M[j + 10] = C; M[j + 11] = 0; M[j + 12] = E[12]; M[j + 13] = E[13]; M[j + 14] = E[14]; M[j + 15] = 1;
+        } else m.instanceMatrix.array.set(e.m.elements, i * 16);
+        if (e.col) {
+          const k = m.instanceColor.array,
+            q = i * 3;
+          k[q] = e.col.x;
+          k[q + 1] = e.col.y;
+          k[q + 2] = e.col.z;
+        }
       }
     }
     for (const m of this.ims) {
@@ -141,8 +174,9 @@ const flatQuads = () => {
 const STATION = { x: -567, z: -72, yaw: 1.16 };
 const CH = 160; // size of one square of merged city geometry
 export class World {
-  constructor(scene, R, phys) {
-    Object.assign(this, { scene, R, phys, buildings: [], seats: [], knock: new Map(), debris: [], fountains: [], near: [], batches: [], lamps: [], bays: [], t: 0 });
+  constructor(scene, R, phys, q = {}) {
+    const k = q.scale ?? 1;
+    Object.assign(this, { scene, R, phys, dk: k >= 1 ? 1 : k > 0.7 ? 0.8 : 0.55, buildings: [], seats: [], knock: new Map(), debris: [], fountains: [], near: [], batches: [], lamps: [], bays: [], t: 0 });
   }
   fixed(desc) {
     return this.phys.createCollider(desc.setFriction(0.9));
@@ -156,6 +190,8 @@ export class World {
   }
   async build(A) {
     this.placeLamps();
+    this.green = greenMap(city);
+    M.setGreen(this.green, city.box);
     this.surfaces();
     this.banks();
     this.markings();
@@ -163,13 +199,13 @@ export class World {
     this.props(A);
     this.nature(A);
     this.landmarks();
-    this.beyond();
+    await this.beyond();
     for (const b of this.batches) b.build(this.scene);
     this.lighting();
   }
   // ----- lamp pools, sky openness and long sun shadows for the whole map -----
   lighting() {
-    const crowns = this.batches.filter((b) => b.mat.customProgramCacheKey?.() === 'leaf').flatMap((b) => b.inst.filter((e) => e.r > 1.2).map((e) => ({ x: e.c.x, z: e.c.z, y: e.c.y, r: e.r * 0.8 })));
+    const crowns = this.batches.filter((b) => b.mat.customProgramCacheKey?.() === 'leaf2').flatMap((b) => b.inst.filter((e) => e.r > 1.2).map((e) => ({ x: e.c.x, z: e.c.z, y: e.c.y, r: e.r * 0.8 })));
     this.light = new CityLight(this.lamps, crowns, city.fronts().filter((_, i) => i % 3));
     M.setCityLight(this.light, city.box);
     // a soft halo round every lamp head
@@ -387,60 +423,67 @@ export class World {
     }
   }
   props(A) {
-    const pn = (n) => A.props.getObjectByName(n), S = (this.sets = {});
-    for (const n of ['hydrant', 'trashcan', 'utilbox', 'trashbag', 'bench']) S[n] = this.nearSet(pn(n));
-    const pm = M.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.35 }), { key: 'prop' }), PB = (this.PB = new Batch(pm)), BB = (this.BB = new Batch(M.patch(new THREE.MeshStandardMaterial({ color: 0xd8d2c4 }), { key: 'bulb', emis: 'totalEmissiveRadiance+=vec3(1.,.78,.48)*uNight*7.;' }), false));
+    const pn = (n) => A.props.getObjectByName(n), S = (this.sets = {}), L = (this.L = layout(city, this.lamps, this.bays, this.green)), F = this.R.ColliderDesc, K = this.dk;
+    this.bays = this.bays.filter((b) => !L.taken.has(b.key));
+    for (const n of ['trashbag', 'chair']) S[n] = this.nearSet(pn(n));
+    const pm = propMaterial(), PB = (this.PB = new Batch(pm)), BB = (this.BB = new Batch(M.patch(new THREE.MeshStandardMaterial({ color: 0xd8d2c4 }), { key: 'bulb', emis: 'totalEmissiveRadiance+=vec3(1.,.78,.48)*uNight*7.;' }), false));
     this.batches.push(PB, BB);
-    const col = { pole: [0.2, 0.21, 0.22], darkpaint: [0.025, 0.028, 0.028], sigyellow: [0.03, 0.03, 0.03], shelter: [0.35, 0.42, 0.45], cone: [0.8, 0.15, 0.02], conew: [0.8, 0.8, 0.8] }, gid = {};
+    const gid = {}, geo = {}, GREY = new V3(0.5, 0.5, 0.5);
     this.lens = {};
-    for (const n of ['lamp', 'signal', 'busstop', 'cone']) {
-      const parts = [], o0 = pn(n);
+    for (const o0 of [...A.props.children]) {
+      const parts = [], n = o0.name;
+      if (n === 'trashbag' || n === 'chair') continue;
       (o0.isMesh ? [o0] : o0.children).forEach((o) => {
         const mn = o.material.name, g = norm(o.geometry);
         if (mn === 'bulb') return void (gid.bulb = BB.geo(g));
         if (mn.startsWith('sig_')) return void (this.lens[mn[4]] = o.geometry);
-        const c = col[mn] || [0.5, 0.5, 0.5], a = g.attributes.color;
-        for (let i = 0; i < a.count; i++) a.setXYZ(i, ...c);
         parts.push(g);
       });
-      const mg = mergeGeometries(parts);
-      gid[n] = PB.geo(mg);
-      this[n + 'G'] = mg;
+      gid[n] = PB.geo((geo[n] = parts.length > 1 ? mergeGeometries(parts) : parts[0]));
     }
+    // paint for the parts that differ from one copy to the next; a loose copy gets the colour baked in
+    const TINT = Object.fromEntries(Object.entries({ red: 0xa8231c, blue: 0x1d4c93, green: 0x1f6b3f, yellow: 0xd29a1c, black: 0x15171a, silver: 0x9fa4a6 }).map(([k, h]) => { const c = new THREE.Color(h); return [k, new V3(c.r, c.g, c.b)]; })), baked = {};
+    const loose = (n, c = 'red') => (baked[n + c] ||= (() => { const g = geo[n].clone(), a = g.attributes.color, t = TINT[c]; for (let i = 0; i < a.count; i++) if (a.getX(i) > 0.9 && a.getY(i) < 0.1 && a.getZ(i) > 0.9) a.setXYZ(i, t.x, t.y, t.z); return [g, pm]; })());
+    const Q = (y) => ({ x: 0, y: Math.sin(y / 2), z: 0, w: Math.cos(y / 2) }), box = (p, y, a, b, c) => this.fixed(F.cuboid(a, b, c).setTranslation(p.x, y + b, p.z).setRotation(Q(p.yaw)));
     for (const l of this.lamps) {
-      const m = mtx(l.x, CURB, l.z, l.yaw), a = PB.add(gid.lamp, null, m, null, 1e9, 320), b = BB.add(gid.bulb, null, m, null, 1e9, 320);
-      this.addKnock({ ...l, y: CURB, r: 0.3, m: 120, hy: 3.6, min: 11, batch: [[PB, a], [BB, b]], geoM: [this.lampG, pm], col: this.fixed(this.R.ColliderDesc.cylinder(3.5, 0.14).setTranslation(l.x, 3.6, l.z)), kind: 'lamp' });
+      const m = mtx(l.x, CURB, l.z, l.yaw), a = PB.add(gid.lamp, null, m, GREY, 1e9, 320), b = BB.add(gid.bulb, null, m, null, 1e9, 320);
+      this.addKnock({ ...l, y: CURB, r: 0.3, m: 120, hy: 3.6, min: 11, batch: [[PB, a], [BB, b]], geoM: () => loose('lamp'), col: this.fixed(F.cylinder(3.5, 0.14).setTranslation(l.x, 3.6, l.z)), kind: 'lamp' });
     }
-    const KS = { r: 0.4, m: 14, hy: 0.45 }, r = rng(9), busy = (x, z) => this.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 1.8);
-    const add = (set, x, z, yaw, kn) => {
-      const e = { x, z, y: CURB, yaw, m: mtx(x, CURB, z, yaw) };
-      S[set].items.push(e);
-      this.addKnock({ ...KS, ...kn, x, z, y: CURB, yaw, kind: set, near: e, geo: S[set].prims });
-    };
-    for (const e of city.edges) for (const side of [1, -1]) {
-      const w = city.walkable(e, side);
-      if (!w) continue;
-      for (let s = w[0] + 5; s < w[1] - 4; s += 9 + r() * 14) {
-        const q = e.path.at(s, side * (e.w / 2 + 0.55)), yaw = Math.atan2(-q.fz * side, q.fx * side), k = r();
-        if (busy(q.x, q.z) || city.surface(q.x, q.z) !== 2) continue;
-        if (k < 0.42) add('trashcan', q.x, q.z, yaw);
-        else if (k < 0.52) add('hydrant', q.x, q.z, yaw, { m: 40, water: 1 });
-        else if (k < 0.66) add('bench', q.x, q.z, yaw + Math.PI, { r: 0.9, m: 45 });
-        else if (k < 0.76) add('utilbox', q.x, q.z, yaw, { m: 60 });
-        else if (k < 0.88) add('trashbag', q.x, q.z, r() * 6, { m: 5, hy: 0.25 });
-        else if (k < 0.91 && e.r && w[1] - w[0] > 40) {
-          PB.add(gid.busstop, null, mtx(q.x, CURB, q.z, yaw), null, 1e9, 200);
-          this.fixed(this.R.ColliderDesc.cuboid(2, 1.3, 0.3).setTranslation(q.x, 1.4, q.z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }));
-        }
+    // [weight, radius, half height, seen from, half size of what you bump into]
+    const KIND = { bin: [12, 0.36, 0.5, 130], binsteel: [30, 0.45, 0.5, 130], hydrant: [40, 0.3, 0.4, 110], bollard: [40, 0.12, 0.45, 100], cone: [3, 0.2, 0.35, 110], planter: [160, 0.7, 0.3, 140, [0.75, 0.28, 0.3]], utilbox: [90, 0.55, 0.6, 150, [0.5, 0.6, 0.2]], newsstand: [30, 0.6, 0.8, 110, [0.6, 0.8, 0.3]], shrine: [40, 0.35, 0.65, 100, [0.3, 0.6, 0.25]], table: [14, 0.45, 0.38, 80, [0.3, 0.37, 0.3]], stool: [1.5, 0.17, 0.22, 60], stall0: [90, 1, 1, 170, [0.95, 0.5, 0.42]], stall1: [80, 0.9, 1, 170, [0.8, 0.5, 0.4]], crates: [12, 0.5, 0.45, 90, [0.4, 0.4, 0.3]], gas: [15, 0.17, 0.33, 70], kapcai: [95, 0.45, 0.5, 95, [0.22, 0.5, 0.85]], bicycle: [14, 0.4, 0.5, 100] };
+    for (const p of L.props) {
+      const y = p.y ?? CURB;
+      if (S[p.n]) {
+        const e = { x: p.x, z: p.z, y, yaw: p.yaw, m: mtx(p.x, y, p.z, p.yaw) };
+        S[p.n].items.push(e);
+        this.addKnock({ ...p, y, r: 0.35, m: 4, hy: p.seat ? 0.43 : 0.25, kind: p.n, near: e, geo: S[p.n].prims, seats: p.seat && [[0, 0, 0]] });
+        continue;
       }
+      const k = KIND[p.n], e = PB.add(gid[p.n], null, mtx(p.x, y, p.z, p.yaw), TINT[p.c] || TINT.red, 1e9, (k?.[3] ?? 260) * K);
+      if (p.n === 'busstop') { box({ ...p, x: p.x - Math.sin(p.yaw) * 0.5, z: p.z - Math.cos(p.yaw) * 0.5 }, y, 1.95, 1.3, 0.08); continue; }
+      if (p.n === 'poletx') { box(p, y, 1.35, 4, 0.3); continue; }
+      if (!k) continue;
+      this.addKnock({ x: p.x, z: p.z, y, yaw: p.yaw, m: k[0], r: k[1], hy: k[2], batch: [[PB, e]], geoM: () => loose(p.n, p.c), kind: p.n, water: p.n === 'hydrant', col: k[4] && box(p, y, ...k[4]), seats: p.seat && [[0, 0, 0]] });
     }
+    // the cross-arms stand across the street, the cables run along it
+    for (const p of L.poles) PB.add(gid.pole, null, mtx(p.x, CURB, p.z, p.yaw + Math.PI / 2), GREY, 1e9, 340 * K), this.fixed(F.cylinder(3.5, 0.17).setTranslation(p.x, 3.6, p.z));
+    const post = signs(L);
+    this.scene.add(post);
+    for (const q of L.signs) this.fixed(F.cylinder(1.2, 0.06).setTranslation(q.x, 1.3, q.z));
+    // drain covers behind the pavement, bare soil round the trunks
+    const dp = [], du = [], di = [], quad = (P, U) => { const k = dp.length / 3; P.forEach((q, i) => (dp.push(q[0], CURB + 0.012, q[1]), du.push(...U[i]))); di.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); };
+    for (const d of L.drains) for (let i = 1; i < d.length; i++) { const a = d[i - 1], b = d[i], f = [[a[0], a[1]], [a[2], a[3]], [b[0], b[1]], [b[2], b[3]]], U = [[a[4], 0], [a[4], 1], [b[4], 0], [b[4], 1]], up = (f[1][0] - f[0][0]) * (f[2][1] - f[0][1]) - (f[1][1] - f[0][1]) * (f[2][0] - f[0][0]) > 0; up ? quad(f, U) : quad([f[1], f[0], f[3], f[2]], [U[1], U[0], U[3], U[2]]); }
+    for (const [x, z, w] of L.pits) quad([[x - w, z - w], [x + w, z - w], [x - w, z + w], [x + w, z + w]], [[0, 2], [1, 2], [0, 2], [1, 2]]);
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3)); dg.setAttribute('uv', new THREE.Float32BufferAttribute(du, 2)); dg.setAttribute('normal', new THREE.Float32BufferAttribute(dp.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); dg.setIndex(di);
+    this.mesh(dg, drainMaterial());
     // signals stand on the left kerb of each approach
     const at = [];
     for (const g of city.signals) for (const a of g.into) {
       const q = a.path.at(a.len - a.t1 - 1.2, a.e.w / 2 + 0.6);
       if (city.surface(q.x, q.z) === 1) continue;
       const m = mtx(q.x, 0.1, q.z, Math.atan2(-q.fx, -q.fz));
-      PB.add(gid.signal, null, m, null, 1e9, 260);
+      PB.add(gid.signal, null, m, GREY, 1e9, 260);
       this.fixed(this.R.ColliderDesc.cylinder(3, 0.15).setTranslation(q.x, 3, q.z));
       at.push({ a, m });
     }
@@ -462,69 +505,49 @@ export class World {
     this.scene.add(this.sp.o);
   }
   nature(A) {
-    const G = {}, bark = new THREE.MeshStandardMaterial({ color: 0x5a4838, roughness: 0.95 });
-    M.patch(bark, { key: 'bark', uv: true, map: 'diffuseColor.rgb*=.6+.7*vns(vec2(vU.x*9.,vU.y*2.));' });
-    const B = { bark: new Batch(bark), leaf: new Batch(M.leafMaterial(A.leaf)), palm: new Batch(M.leafMaterial(A.palm)) };
+    const G = {}, K = this.dk, leaf = M.leafMaterial(A.leaf), B = (this.B = { bark: new Batch(M.barkMaterial()), leaf: new Batch(leaf) });
     this.batches.push(...Object.values(B));
     A.nature.traverse((o) => {
       if (!o.isMesh) return;
-      const nm = (/_(hi|lo)$/.test(o.parent.name) ? o.parent : o).name.replace(/_(\d+)$/, ''), [, n, l] = nm.match(/^(.*)_(hi|lo)$/), role = o.material.name, g = norm(o.geometry);
-      g.deleteAttribute('color');
-      ((G[n] ||= {})[role] ||= [null, null])[l === 'hi' ? 0 : 1] = B[role].geo(g);
+      const nm = (/_(hi|lo|far)$/.test(o.parent.name) ? o.parent : o).name.replace(/_(\d+)$/, ''), [, n, l] = nm.match(/^(.*)_(hi|lo|far)$/), role = o.material.name, g = norm(o.geometry), t = ((G[n] ||= {})[role] ||= [null, null, null]);
+      if (n === 'grass0' || n === 'weed0') return void (t[0] = g);
+      t[{ hi: 0, lo: 1, far: 2 }[l]] = B[role].geo(g);
     });
-    const put = (n, x, z, s, yaw, solid = true, y = CURB) => {
-      const m = mtx(x, y - 0.05, z, yaw, s);
-      for (const role in G[n]) B[role].add(G[n][role][0], G[n][role][1], m, null, 42, n === 'bush' ? 90 : 420);
-      if (solid) this.fixed(this.R.ColliderDesc.cylinder(2, 0.22 * s).setTranslation(x, y + 2, z));
+    this.G = G;
+    const r = rng(78), WARM = { flame0: [1, 0.96, 0.8] };
+    const put = (n, x, z, s, yaw, solid, y = CURB, maxD = 1e9) => {
+      const m = mtx(x, y - 0.03, z, yaw, s), q = 0.80 + r() * 0.34, w = (r() - 0.5) * 0.16, c = WARM[n] || [1, 1, 1], col = new V3(q * (1 + w) * c[0], q * c[1], q * (1 - w) * c[2]), small = maxD < 1e9;
+      for (const role in G[n]) { const [hi, lo, far] = G[n][role]; B[role].add(hi, lo, m, col, (small ? 16 : 34) * K, maxD, role === 'leaf' ? far : null, small && far == null ? 1e9 : 105 * K); }
+      if (solid) this.fixed(this.R.ColliderDesc.cylinder(2, solid * s).setTranslation(x, y + 2, z));
     };
     this.put = put;
-    const r = rng(77), T = ['tree0', 'tree1', 'tree2'], pick = () => T[Math.floor(r() * 3)], shut = (x, z) => city.surface(x, z) === 5 || [[3, 0], [-3, 0], [0, 3], [0, -3]].some(([a, b]) => city.surface(x + a, z + b) === 5);
-    // street trees only where no shopfront is in the way
-    for (const e of city.edges) for (const side of [1, -1]) {
-      const w = city.walkable(e, side);
-      if (w) for (let s = w[0] + 8; s < w[1] - 6; s += 14 + r() * 8) {
-        const q = e.path.at(s, side * (e.w / 2 + 3.4));
-        if (city.surface(q.x, q.z) === 1 || city.surface(q.x, q.z) === 3 || shut(q.x, q.z) || r() < 0.25) continue;
-        put(r() < 0.3 ? 'palm0' : pick(), q.x, q.z, 0.85 + r() * 0.4, r() * 6.3);
-      }
-    }
-    // where shops stand close to the road: slim palms at the kerb and potted plants by the pillars
-    const clay = new THREE.MeshStandardMaterial({ color: 0x8e4a2f, roughness: 0.85 }), pot = new Batch(M.patch(clay, { key: 'pot', map: 'diffuseColor.rgb*=.7+.5*vns(vWP.xz*9.+vWP.y*7.);' })), pg = pot.geo(norm(new THREE.CylinderGeometry(0.27, 0.19, 0.42, 12).translate(0, 0.21, 0)));
+    const TRUNK = { rain0: 0.55, rain1: 0.45, angsana0: 0.28, angsana1: 0.24, flame0: 0.24, royal0: 0.24, coco0: 0.2, coco1: 0.2, frang0: 0.16 };
+    const clay = new THREE.MeshStandardMaterial({ color: 0x8e4a2f, roughness: 0.85 }), pot = new Batch(M.patch(clay, { key: 'pot', map: 'diffuseColor.rgb*=.7+.5*vns(vWP.xz*9.+vWP.y*7.);' })), pg = pot.geo(norm(new THREE.CylinderGeometry(0.24, 0.17, 0.38, 12).translate(0, 0.19, 0)));
     this.batches.push(pot);
-    for (const e of city.edges) for (const side of [1, -1]) {
-      const w = city.walkable(e, side);
-      if (!w) continue;
-      for (let s = w[0] + 6; s < w[1] - 5; s += 13 + r() * 9) {
-        const q = e.path.at(s, side * (e.w / 2 + 0.75));
-        if (city.surface(q.x, q.z) !== 2 || this.lamps.some((l) => Math.hypot(l.x - q.x, l.z - q.z) < 3) || r() < (e.r ? 0.35 : 0.6)) continue;
-        put('palm0', q.x, q.z, 0.62 + r() * 0.2, r() * 6.3);
-      }
+    for (const t of this.L.trees) {
+      if (t.pot) { pot.add(pg, null, mtx(t.x, CURB, t.z, 0, t.s), null, 1e9, 70 * K); put(t.n, t.x, t.z, t.s, t.yaw, 0, CURB + 0.33 * t.s, 60 * K); } else put(t.n, t.x, t.z, t.s, t.yaw, TRUNK[t.n], CURB, t.n === 'hedge0' ? 130 * K : 1e9);
     }
-    for (const f of city.fronts()) {
-      if (r() < 0.55) continue;
-      const c = Math.cos(f.yaw), n = Math.sin(f.yaw), o = r() < 0.5 ? 2.1 : -2.1, x = f.x + c * o + n * 0.35, z = f.z - n * o + c * 0.35;
-      if ([1, 3, 5].includes(city.surface(x, z))) continue;
-      const k = 0.8 + r() * 0.5;
-      pot.add(pg, null, mtx(x, CURB, z, 0, k), null, 1e9, 70);
-      for (const role in G.bush) B[role].add(G.bush[role][0], G.bush[role][1], mtx(x, CURB + 0.3 * k, z, r() * 6.3, 0.42 * k), null, 24, 70);
-    }
+    for (const p of this.L.props) if (p.plant) put(p.plant, p.x, p.z, p.plant === 'bush0' ? 0.62 : 0.5, p.yaw, 0, CURB + 0.42, 120 * K);
+    if (K > 0.6) this.grass = new Grass(this.scene, leaf, [G.grass0.leaf[0], G.weed0.leaf[0]], this.green, K >= 1 ? 26 : 17);
     this.wires();
-    const { x0, x1, z0, z1 } = city.box, hall = (x, z) => x > -330 && x < -70 && z > -370 && z < -110; // the Padang stays open
-    for (let i = 0; i < 5200; i++) {
-      const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), s = city.surface(x, z), near = city.nearest(x, z, 30);
-      if ((s === 4 && !(hall(x, z) && r() < 0.985) && r() < 0.55) || (s === 0 && r() < 0.16 && (!near || near.d > near.e.w / 2 + 5))) if (!shut(x, z) && ![[2, 0], [-2, 0], [0, 2], [0, -2]].some(([a, b]) => [1, 3].includes(city.surface(x + a, z + b)))) put(r() < 0.12 ? 'palm1' : r() < 0.25 ? 'bush' : pick(), x, z, 0.85 + r() * 0.7, r() * 6.3, true);
-    }
   }
-  // power and phone cables sagging from lamp to lamp, now and then across to a shopfront
+  // power and phone cables sagging from pole to pole, and down to the shops
   wires() {
-    const p = [], r = rng(15), L = this.lamps, sag = (a, b, n, d) => {
+    const p = [], r = rng(15), sag = (a, b, n, d) => {
       const at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * d * t * (1 - t), a[2] + (b[2] - a[2]) * t];
       for (let i = 0; i < n; i++) p.push(...at(i / n), ...at((i + 1) / n));
     };
-    for (const l of L) {
-      const o = L.filter((q) => q !== l && q.x + q.z * 1e-3 > l.x + l.z * 1e-3 && Math.abs(Math.cos(q.yaw - l.yaw)) > 0.9).map((q) => [Math.hypot(q.x - l.x, q.z - l.z), q]).filter((q) => q[0] > 14 && q[0] < 46).sort((a, b) => a[0] - b[0])[0];
-      if (!o) continue;
-      for (const [h, d] of [[6.7, 0.7], [6.45, 0.95], [6.1, 0.8]]) sag([l.x, CURB + h, l.z], [o[1].x, CURB + h, o[1].z], 9, d + r() * 0.2);
+    const P = (q, o, h) => [q.x + Math.sin(q.yaw) * o, CURB + h, q.z + Math.cos(q.yaw) * o];
+    for (const [a, b] of this.L.spans) {
+      const f = Math.cos(a.yaw - b.yaw) < 0 ? -1 : 1;
+      for (const o of [-0.75, 0, 0.75]) sag(P(a, o, 9.24), P(b, o * f, 9.24), 8, 0.45 + r() * 0.12);
+      for (const o of [-0.5, 0.5]) sag(P(a, o, 8.6), P(b, o * f, 8.6), 8, 0.6 + r() * 0.2);
+      for (const h of [7.3, 7.24, 6.7]) sag(P(a, 0.1, h), P(b, 0.1 * f, h), 8, 0.7 + r() * 0.5);
+    }
+    const F = city.fronts();
+    for (const q of this.L.poles) {
+      let n = 0;
+      for (const f of F) { const d = Math.hypot(f.x - q.x, f.z - q.z); if (d > 13 || r() < 0.55 || n > 3) continue; n++; sag(P(q, 0.1, 7.2 - r() * 0.4), [f.x, CURB + 4.5 + r() * 0.8, f.z], 6, 0.3 + r() * 0.5); }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
@@ -568,31 +591,30 @@ export class World {
     pt(box(112, 0.6, 5), white, 0, 7.6, 4.8); for (const a of [-7, 0, 7]) pt(arch(2.5, 8.5), dark, a, CURB, 4.06);
     this.fixed(this.R.ColliderDesc.cuboid(56, 8, 8).setTranslation(...P(0, 8, -4)).setRotation({ x: 0, y: Math.sin(S.yaw / 2), z: 0, w: Math.cos(S.yaw / 2) }));
   }
-  // ----- outside the playable city: low roofs, then limestone hills -----
-  beyond() {
-    const { x0, x1, z0, z1 } = city.box, r = rng(5), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  // ----- outside the playable city: low roofs and trees, then limestone hills, then the mountains -----
+  async beyond() {
+    const { x0, x1, z0, z1 } = city.box, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, r = rng(6);
     const s = new THREE.Shape(); s.moveTo(-6000, -6000); s.lineTo(6000, -6000); s.lineTo(6000, 6000); s.lineTo(-6000, 6000);
     const h = new THREE.Path(); h.moveTo(x0 - cx, z0 - cz); h.lineTo(x0 - cx, z1 - cz); h.lineTo(x1 - cx, z1 - cz); h.lineTo(x1 - cx, z0 - cz); s.holes.push(h);
     this.mesh(new THREE.ShapeGeometry(s).rotateX(Math.PI / 2).scale(1, 1, 1), M.yardMaterial('far')).position.set(cx, CURB - 0.02, cz);
-    const box = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), M.patch(new THREE.MeshStandardMaterial({ roughness: 0.9 }), { key: 'farb', map: 'vec2 fw=vec2(abs(vWN.x)>.5?vWP.z:vWP.x,vWP.y); float wn=step(.35,fract(fw.x/3.4))*step(.4,fract(fw.y/3.5))*step(abs(vWN.y),.5); diffuseColor.rgb*=mix(1.,.35,wn); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.2,.13),step(.5,vWN.y)*.7);', emis: 'totalEmissiveRadiance+=vec3(1.,.75,.45)*wn*uNight*.5*step(.6,h21(floor(fw/vec2(3.4,3.5))));' }), 900), c = new THREE.Color(), q = new THREE.Quaternion();
-    let n = 0;
-    while (n < 900) {
-      const x = cx + (r() - 0.5) * (x1 - x0 + 900), z = cz + (r() - 0.5) * (z1 - z0 + 900);
-      if (x > x0 - 14 && x < x1 + 14 && z > z0 - 14 && z < z1 + 14) continue;
-      const t = r() < 0.05 ? 25 + r() * 30 : 6 + r() * 7;
-      box.setMatrixAt(n, _m.compose(new V3(x, 0, z), q.setFromAxisAngle(UP, 0.24 + Math.floor(r() * 2) * 1.5708), new V3(10 + r() * 22, t, 9 + r() * 10)));
-      box.setColorAt(n++, c.setHSL(0.09 + r() * 0.04, 0.18, 0.55 + r() * 0.25));
+    const H = hills(), G = this.G, N = ['rain0', 'rain1', 'angsana0', 'angsana1', 'flame0', 'coco0', 'royal0', 'banana0'];
+    // trees out there never move or change shape: crossed pictures, one mesh per slice of the horizon
+    const cut = new Map(), pair = {};
+    for (const [x, z] of suburbs(this.scene, H)) {
+      const n = N[Math.floor(r() * r() * 8)], k = n + Math.floor((Math.atan2(z - cz, x - cx) + Math.PI) / 1.05);
+      (cut.get(k) || cut.set(k, { n, l: [] }).get(k)).l.push([x, z]);
     }
-    box.computeBoundingSphere();
-    this.scene.add(box);
-    const N = (x, y) => { const f = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); }, i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, k = (t) => t * t * (3 - 2 * t); return (f(i, j) * (1 - k(u)) + f(i + 1, j) * k(u)) * (1 - k(v)) + (f(i, j + 1) * (1 - k(u)) + f(i + 1, j + 1) * k(u)) * k(v); };
-    const rock = M.patch(new THREE.MeshStandardMaterial({ roughness: 1 }), { key: 'karst', map: 'float st=vns(vec2(vWP.x*.05+vWP.z*.04,vWP.y*.012)),fr=vns(vWP.xz*.03+vWP.y*.02); float gv=smoothstep(.42,.72,normalize(vWN).y+fr*.35-.12); diffuseColor.rgb=mix(vec3(.50,.47,.42)*(.55+.7*st),vec3(.075,.13,.05)*(.6+.9*fr),gv);' }), parts = [];
-    for (let i = 0; i < 46; i++) {
-      const a = (i / 46) * 6.283 + r() * 0.12, D = 1500 + r() * 1300, R = 120 + r() * 190, H = 110 + r() * 210, g = new THREE.CylinderGeometry(0.3, 1, 1, 30, 14, false).translate(0, 0.5, 0), p = g.attributes.position;
-      for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), b = Math.atan2(z, x), w = 0.72 + 0.55 * N(Math.cos(b) * 2.2 + i * 9, Math.sin(b) * 2.2 + y * 2.5), top = 0.7 + 0.5 * N(Math.cos(b) * 1.4 + i, Math.sin(b) * 1.4 + 7), bulge = 1 + Math.sin(Math.min(1, y) * Math.PI) * 0.55; p.setXYZ(k, x * R * w * bulge, y * H * (y > 0.7 ? top : 1), z * R * w * bulge); }
-      g.computeVertexNormals(); parts.push(g.translate(cx + Math.cos(a) * D, -4, cz + Math.sin(a) * D));
+    for (const { n, l } of cut.values()) {
+      const f = this.B.leaf.geos[G[n].leaf[2]], g = (pair[n] ||= mergeGeometries([f, f.clone().rotateY(Math.PI / 2)])), m = new THREE.InstancedMesh(g, this.B.leaf.mat, l.length), c = new THREE.Color();
+      l.forEach(([x, z], i) => { const q = 0.62 + r() * 0.42, w = (r() - 0.5) * 0.2; m.setMatrixAt(i, mtx(x, CURB - 0.1, z, r() * 6.3, 0.8 + r() * 0.5)); m.setColorAt(i, c.setRGB(q * (1 + w), q, q * (1 - w))); });
+      m.computeBoundingSphere();
+      this.scene.add(m);
     }
-    this.mesh(mergeGeometries(parts), rock);
+    const K = new Batch(karstMaterial(), false), id = {};
+    (await loadModel('assets/city/karst.glb')).scene.traverse((o) => { if (o.isMesh) { const g = norm(o.geometry); g.deleteAttribute('color'); id[o.name] = K.geo(g); } });
+    for (const q of H) K.add(id[`karst${q.n}_hi`], id[`karst${q.n}_lo`], mtx(q.x, -3, q.z, q.yaw, q.s), null, 1500 * this.dk);
+    this.batches.push(K);
+    this.scene.add(ranges());
   }
   // textured scans: only the ones near the player are submitted
   nearSet(node, max = 60) {
@@ -688,7 +710,7 @@ export class World {
     }
     if (k.batch) {
       k.batch.forEach(([B, e]) => B.kill(e));
-      const m = new THREE.Mesh(...k.geoM);
+      const m = new THREE.Mesh(...k.geoM());
       m.position.y = -k.hy;
       m.castShadow = true;
       g.add(m);
@@ -709,6 +731,7 @@ export class World {
     const f = (this._fr ||= new THREE.Frustum());
     f.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const b of this.batches) b.cull(cam.position, f.planes, shR, far);
+    this.grass?.update(cam.position.x, cam.position.z);
   }
   update(dt, pos) {
     this.t += dt;
@@ -726,7 +749,7 @@ export class World {
       this.lt = 0.4;
       this.dirty = false;
       for (const s of this.near) {
-        const L = s.items.filter((e) => !e.dead && Math.hypot(e.x - pos.x, e.z - pos.z) < 85).slice(0, s.max);
+        const L = s.items.filter((e) => !e.dead && Math.hypot(e.x - pos.x, e.z - pos.z) < 60).slice(0, s.max);
         for (const im of s.prims) {
           L.forEach((e, i) => im.setMatrixAt(i, e.m));
           im.count = L.length;
